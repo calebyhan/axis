@@ -731,7 +731,7 @@ export default function LogPage() {
               </button>
               <h2 id="log-run-title" className="flex-1 font-semibold">Log Run</h2>
             </div>
-            <div className="flex-1 overflow-y-auto px-4 py-6 pb-nav lg:pb-6">
+            <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-6 pb-nav lg:pb-6">
               <LogRunPanel onSave={() => onSaved("Run saved!")} />
             </div>
           </div>
@@ -754,7 +754,7 @@ export default function LogPage() {
               </button>
               <h2 id="log-weight-title" className="flex-1 font-semibold">Body Weight</h2>
             </div>
-            <div className="flex-1 overflow-y-auto px-4 py-6 pb-nav lg:pb-6">
+            <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-6 pb-nav lg:pb-6">
               <LogWeightForm
                 onSave={(mutation) => onSaved(mutation === "deleted" ? "Weight deleted!" : "Weight saved!")}
                 units={overview.units}
