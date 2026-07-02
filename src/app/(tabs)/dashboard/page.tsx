@@ -78,8 +78,7 @@ export default async function DashboardPage() {
             <CalendarStreak
               streak={streak}
               activities={activeDays.activities}
-              dayPlans={activeDays.dayPlans}
-              skipOverrides={activeDays.skipOverrides}
+              datePlans={activeDays.datePlans}
               todayKey={activeDays.todayKey}
             />
           </div>

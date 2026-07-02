@@ -1,8 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { computeE1RM } from "@/lib/e1rm";
-import type { CalendarActivity, CalendarDayPlan, CalendarSkipOverride } from "@/lib/calendar";
+import type { CalendarActivity, CalendarDatePlan } from "@/lib/calendar";
 import { getUserTimeZone } from "@/lib/queries/profile";
-import { addDateKeyDays, formatZonedDate, zonedDateKey } from "@/lib/time-zone";
+import { getPlannedSlotSnapshotsInRange, getVisibleStart, snapshotsToDatePlans } from "@/lib/queries/adherence";
+import { addDateKeyDays, dateKeyToLocalDate, formatZonedDate, zonedDateKey } from "@/lib/time-zone";
 import {
   getPreviousStatsRangeBounds,
   getStatsChartBucketDateKey,
@@ -522,14 +523,16 @@ export async function getTrainingLoadHistory(range: TimeRange = "month") {
 
 export interface HistoricalPlanCalendarData {
   activities: CalendarActivity[];
-  dayPlans: CalendarDayPlan[];
-  skipOverrides: CalendarSkipOverride[];
+  datePlans: CalendarDatePlan[];
   todayKey: string;
 }
 
 export async function getHistoricalPlanCalendarData(range: TimeRange): Promise<HistoricalPlanCalendarData> {
   const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
   const bounds = getStatsRangeBounds(range, timeZone);
+  const { data: { user } } = await supabase.auth.getUser();
+  const visibleStart = getVisibleStart(range, user?.created_at, timeZone);
+  const endDate = dateKeyToLocalDate(bounds.endDateKey);
 
   let activitiesQuery = supabase
     .from("activities")
@@ -537,53 +540,23 @@ export async function getHistoricalPlanCalendarData(range: TimeRange): Promise<H
     .lt("start_time", bounds.endExclusiveInstant)
     .order("start_time", { ascending: true });
 
-  let overridesQuery = supabase
-    .from("schedule_overrides")
-    .select("date, slot")
-    .lt("date", bounds.endExclusiveDateKey)
-    .is("day_type_id", null);
-
   if (bounds.startDateKey && bounds.startInstant) {
     activitiesQuery = activitiesQuery.gte("start_time", bounds.startInstant);
-    overridesQuery = overridesQuery.gte("date", bounds.startDateKey);
   }
 
-  const [activitiesRes, plansRes, overridesRes] = await Promise.all([
+  const [activitiesRes, { snapshots, dayTypeMap }] = await Promise.all([
     activitiesQuery,
-    supabase
-      .from("weekly_schedule")
-      .select(
-        "day_of_week, day_type:day_types!weekly_schedule_day_type_id_fkey(name), cardio_day_type:day_types!weekly_schedule_cardio_day_type_id_fkey(name)"
-      )
-      .eq("active", true),
-    overridesQuery,
+    getPlannedSlotSnapshotsInRange(visibleStart, endDate, timeZone),
   ]);
 
   if (activitiesRes.error) console.error("[query] getHistoricalPlanCalendarData activities failed", activitiesRes.error.message);
-  if (plansRes.error) console.error("[query] getHistoricalPlanCalendarData plans failed", plansRes.error.message);
-  if (overridesRes.error) console.error("[query] getHistoricalPlanCalendarData overrides failed", overridesRes.error.message);
-
-  const dayPlans: CalendarDayPlan[] = (plansRes.data ?? []).map((row) => {
-    const raw = row as { day_of_week: number; day_type?: unknown; cardio_day_type?: unknown };
-    const dayType = normalizeRelation<{ name: string }>(raw.day_type);
-    const cardioDayType = normalizeRelation<{ name: string }>(raw.cardio_day_type);
-
-    return {
-      dayOfWeek: raw.day_of_week,
-      hasWorkoutSlot: true,
-      hasCardioSlot: !!cardioDayType?.name,
-      workoutSatisfiedByRest: !dayType?.name || dayType.name === "Rest",
-      cardioSatisfiedByRest: cardioDayType?.name === "Rest",
-    };
-  });
 
   return {
     activities: ((activitiesRes.data ?? []) as { start_time: string; type: string }[]).map((activity) => ({
       ...activity,
       date: zonedDateKey(activity.start_time, timeZone),
     })),
-    dayPlans,
-    skipOverrides: (overridesRes.data ?? []) as CalendarSkipOverride[],
+    datePlans: snapshotsToDatePlans(snapshots, dayTypeMap),
     todayKey: bounds.endDateKey,
   };
 }

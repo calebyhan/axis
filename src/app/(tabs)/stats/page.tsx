@@ -59,8 +59,7 @@ export default async function StatsPage({
   ]);
   const resolvedPlanCalendarData = planCalendarData ?? {
     activities: [],
-    dayPlans: [],
-    skipOverrides: [],
+    datePlans: [],
     todayKey: zonedDateKey(new Date(), timeZone),
   };
 

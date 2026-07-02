@@ -1,14 +1,12 @@
 export type CalendarActivity = { start_time: string; type: string; date?: string };
 
-export type CalendarDayPlan = {
-  dayOfWeek: number;
+export type CalendarDatePlan = {
+  date: string;
   hasWorkoutSlot: boolean;
   hasCardioSlot: boolean;
   workoutSatisfiedByRest: boolean;
   cardioSatisfiedByRest: boolean;
 };
-
-export type CalendarSkipOverride = { date: string; slot: "workout" | "cardio" };
 
 type ActivityKind = "workout" | "cardio";
 
@@ -22,10 +20,7 @@ function getActivityKind(type: string): ActivityKind | null {
   return null;
 }
 
-function buildDayKinds(
-  activities: CalendarActivity[],
-  skipOverrides: CalendarSkipOverride[]
-): Map<string, Set<ActivityKind>> {
+function buildDayKinds(activities: CalendarActivity[]): Map<string, Set<ActivityKind>> {
   const dayKinds = new Map<string, Set<ActivityKind>>();
 
   for (const { start_time, type, date } of activities) {
@@ -37,18 +32,12 @@ function buildDayKinds(
     dayKinds.set(key, kinds);
   }
 
-  for (const override of skipOverrides) {
-    const kinds = dayKinds.get(override.date) ?? new Set<ActivityKind>();
-    kinds.add(override.slot);
-    dayKinds.set(override.date, kinds);
-  }
-
   return dayKinds;
 }
 
 function getDayCompletionCount(
   kinds: Set<ActivityKind> | undefined,
-  plan?: CalendarDayPlan
+  plan?: CalendarDatePlan
 ): number {
   const workoutDone = !!plan?.workoutSatisfiedByRest || !!kinds?.has("workout");
   const cardioDone = !!plan?.cardioSatisfiedByRest || !!kinds?.has("cardio");
@@ -59,39 +48,26 @@ function getDayCompletionCount(
   return kinds ? kinds.size : 0;
 }
 
-function getRequiredCompletionCount(plan?: CalendarDayPlan): number {
+function getRequiredCompletionCount(plan?: CalendarDatePlan): number {
   return plan?.hasWorkoutSlot && plan?.hasCardioSlot ? 2 : 1;
 }
 
 export function buildCalendarActiveDays(
   activities: CalendarActivity[],
-  dayPlans: CalendarDayPlan[],
-  skipOverrides: CalendarSkipOverride[],
-  today = new Date(),
-  visibleStart?: Date
+  datePlans: CalendarDatePlan[],
+  today = new Date()
 ): Map<string, number> {
-  const dayKinds = buildDayKinds(activities, skipOverrides);
+  const dayKinds = buildDayKinds(activities);
   const map = new Map<string, number>();
   for (const [key, kinds] of dayKinds) {
     map.set(key, kinds.has("workout") && kinds.has("cardio") ? 2 : 1);
   }
 
-  const plansByDay = new Map(dayPlans.map((p) => [p.dayOfWeek, p]));
   const todayKey = localDateKey(today);
-  const plannedRangeStart = visibleStart ? new Date(visibleStart) : new Date(today);
-  if (!visibleStart) plannedRangeStart.setDate(today.getDate() - today.getDay());
-  plannedRangeStart.setHours(0, 0, 0, 0);
-
-  const cursor = new Date(plannedRangeStart);
-  while (localDateKey(cursor) <= todayKey) {
-    const key = localDateKey(cursor);
-    const plan = plansByDay.get((cursor.getDay() + 6) % 7);
-    if (plan) {
-      const kinds = dayKinds.get(key);
-      const count = getDayCompletionCount(kinds, plan);
-      if (count > 0) map.set(key, count);
-    }
-    cursor.setDate(cursor.getDate() + 1);
+  for (const plan of datePlans) {
+    if (plan.date > todayKey) continue;
+    const count = getDayCompletionCount(dayKinds.get(plan.date), plan);
+    if (count > 0) map.set(plan.date, count);
   }
 
   return map;
@@ -99,20 +75,19 @@ export function buildCalendarActiveDays(
 
 export function buildActivityStreak(
   activities: CalendarActivity[],
-  dayPlans: CalendarDayPlan[],
-  skipOverrides: CalendarSkipOverride[],
+  datePlans: CalendarDatePlan[],
   today = new Date(),
   maxDays = 120
 ): number {
-  const dayKinds = buildDayKinds(activities, skipOverrides);
-  const plansByDay = new Map(dayPlans.map((p) => [p.dayOfWeek, p]));
+  const dayKinds = buildDayKinds(activities);
+  const plansByDate = new Map(datePlans.map((p) => [p.date, p]));
   const cursor = new Date(today);
   cursor.setHours(0, 0, 0, 0);
   let streak = 0;
 
   for (let i = 0; i < maxDays; i++) {
     const key = localDateKey(cursor);
-    const plan = plansByDay.get((cursor.getDay() + 6) % 7);
+    const plan = plansByDate.get(key);
     const completionCount = getDayCompletionCount(dayKinds.get(key), plan);
     const requiredCount = getRequiredCompletionCount(plan);
 

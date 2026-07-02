@@ -12,7 +12,6 @@ describe("buildCalendarActiveDays", () => {
         },
       ],
       [],
-      [],
       new Date(2026, 4, 14)
     );
 
@@ -20,7 +19,7 @@ describe("buildCalendarActiveDays", () => {
     expect(activeDays.has("2026-05-14")).toBe(false);
   });
 
-  it("applies planned rest slots across the visible calendar range", () => {
+  it("applies planned rest slots per calendar date", () => {
     const activeDays = buildCalendarActiveDays(
       [
         {
@@ -31,16 +30,14 @@ describe("buildCalendarActiveDays", () => {
       ],
       [
         {
-          dayOfWeek: 2,
+          date: "2026-05-13",
           hasWorkoutSlot: true,
           hasCardioSlot: true,
           workoutSatisfiedByRest: true,
           cardioSatisfiedByRest: false,
         },
       ],
-      [],
-      new Date(2026, 4, 18),
-      new Date(2026, 4, 1)
+      new Date(2026, 4, 18)
     );
 
     expect(activeDays.get("2026-05-13")).toBe(2);
@@ -56,21 +53,20 @@ describe("buildCalendarActiveDays", () => {
       ],
       [
         {
-          dayOfWeek: 5,
+          date: "2026-05-16",
           hasWorkoutSlot: true,
           hasCardioSlot: false,
           workoutSatisfiedByRest: true,
           cardioSatisfiedByRest: false,
         },
       ],
-      [],
       new Date(2026, 4, 19)
     );
 
     expect(streak).toBe(5);
   });
 
-  it("keeps streaks alive through skip overrides in previous weeks", () => {
+  it("keeps streaks alive through skipped days in previous weeks", () => {
     const streak = buildActivityStreak(
       [
         { start_time: "2026-05-19T12:00:00.000Z", type: "workout", date: "2026-05-19" },
@@ -79,17 +75,34 @@ describe("buildCalendarActiveDays", () => {
       ],
       [
         {
-          dayOfWeek: 5,
+          date: "2026-05-16",
+          hasWorkoutSlot: true,
+          hasCardioSlot: false,
+          workoutSatisfiedByRest: true,
+          cardioSatisfiedByRest: false,
+        },
+      ],
+      new Date(2026, 4, 19)
+    );
+
+    expect(streak).toBe(4);
+  });
+
+  it("does not carry a day-of-week plan across dates it wasn't computed for", () => {
+    const streak = buildActivityStreak(
+      [{ start_time: "2026-05-19T12:00:00.000Z", type: "workout", date: "2026-05-19" }],
+      [
+        {
+          date: "2026-05-19",
           hasWorkoutSlot: true,
           hasCardioSlot: false,
           workoutSatisfiedByRest: false,
           cardioSatisfiedByRest: false,
         },
       ],
-      [{ date: "2026-05-16", slot: "workout" }],
       new Date(2026, 4, 19)
     );
 
-    expect(streak).toBe(4);
+    expect(streak).toBe(1);
   });
 });

@@ -1,4 +1,3 @@
-import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { addMuscleTagSets, muscleTagSummaries } from "@/lib/muscle-tags";
 import { getUserTimeZone } from "@/lib/queries/profile";
@@ -12,7 +11,8 @@ import {
   zonedDateKey,
   zonedDateTimeToUtc,
 } from "@/lib/time-zone";
-import { buildActivityStreak, type CalendarActivity } from "@/lib/calendar";
+import { buildActivityStreak, type CalendarActivity, type CalendarDatePlan } from "@/lib/calendar";
+import { getPlannedSlotSnapshotsInRange, snapshotsToDatePlans } from "@/lib/queries/adherence";
 import { computeStrengthBalance, strengthInputsFromExerciseSets, type StrengthBalanceSummary, type StrengthSetDescriptor } from "@/lib/strength-balance";
 import type { MovementPattern, MuscleGroup, MuscleHeatmapDetails, MuscleTag } from "@/types";
 
@@ -20,17 +20,6 @@ import type { MovementPattern, MuscleGroup, MuscleHeatmapDetails, MuscleTag } fr
 function localDateStr(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
-
-type DayPlan = {
-  hasWorkoutSlot: boolean;
-  hasCardioSlot: boolean;
-  workoutSatisfiedByRest: boolean;
-  cardioSatisfiedByRest: boolean;
-};
-type SkipOverride = {
-  date: string;
-  slot: "workout" | "cardio";
-};
 
 function normalizeRelation<T>(raw: unknown): T | null {
   if (!raw) return null;
@@ -48,34 +37,6 @@ function weeklyDateLabel(startTime: string, timeZone: string): string {
     day: "numeric",
   });
 }
-
-const fetchDayPlans = cache(async function fetchDayPlans(): Promise<Map<number, DayPlan>> {
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("weekly_schedule")
-    .select(
-      "day_of_week, day_type:day_types!weekly_schedule_day_type_id_fkey(name), cardio_day_type:day_types!weekly_schedule_cardio_day_type_id_fkey(name)"
-    )
-    .eq("active", true);
-
-  const plans = new Map<number, DayPlan>();
-
-  for (const row of data ?? []) {
-    const dt = row.day_type as { name: string } | { name: string }[] | null;
-    const cdt = row.cardio_day_type as { name: string } | { name: string }[] | null;
-    const workoutName = Array.isArray(dt) ? dt[0]?.name : dt?.name;
-    const cardioName = Array.isArray(cdt) ? cdt[0]?.name : cdt?.name;
-
-    plans.set(row.day_of_week, {
-      hasWorkoutSlot: true,
-      hasCardioSlot: !!cardioName,
-      workoutSatisfiedByRest: !workoutName || workoutName === "Rest",
-      cardioSatisfiedByRest: cardioName === "Rest",
-    });
-  }
-
-  return plans;
-});
 
 export async function getWeeklyStats() {
   const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
@@ -247,51 +208,33 @@ export async function getActivityStreak() {
   const todayKey = zonedDateKey(new Date(), timeZone);
   const streakStartKey = addDateKeyDays(todayKey, -119);
   const activityRange = dateKeyRangeUtc(streakStartKey, addDateKeyDays(todayKey, 1), timeZone);
-  const [{ data, error }, dayPlans, { data: overrides, error: overridesError }] = await Promise.all([
+  const [{ data, error }, { snapshots, dayTypeMap }] = await Promise.all([
     supabase
       .from("activities")
       .select("start_time, type")
       .gte("start_time", activityRange.start.toISOString())
       .lt("start_time", activityRange.end.toISOString())
       .order("start_time", { ascending: false }),
-    fetchDayPlans(),
-    supabase
-      .from("schedule_overrides")
-      .select("date, slot")
-      .gte("date", streakStartKey)
-      .lte("date", todayKey)
-      .is("day_type_id", null),
+    getPlannedSlotSnapshotsInRange(dateKeyToLocalDate(streakStartKey), dateKeyToLocalDate(todayKey), timeZone),
   ]);
 
   if (error) console.error("[query] getActivityStreak failed", error.message);
-  if (overridesError) console.error("[query] getActivityStreak overrides failed", overridesError.message);
 
   const activities: CalendarActivity[] = ((data ?? []) as { start_time: string; type: string }[]).map((activity) => ({
     ...activity,
     date: zonedDateKey(activity.start_time, timeZone),
   }));
-  const plans = Array.from(dayPlans.entries()).map(([dayOfWeek, plan]) => ({ dayOfWeek, ...plan }));
 
   return buildActivityStreak(
     activities,
-    plans,
-    (overrides as SkipOverride[] | null) ?? [],
+    snapshotsToDatePlans(snapshots, dayTypeMap),
     dateKeyToLocalDate(todayKey)
   );
 }
 
-export type DayPlanEntry = {
-  dayOfWeek: number;
-  hasWorkoutSlot: boolean;
-  hasCardioSlot: boolean;
-  workoutSatisfiedByRest: boolean;
-  cardioSatisfiedByRest: boolean;
-};
-
 export async function getMonthActiveDays(): Promise<{
   activities: CalendarActivity[];
-  dayPlans: DayPlanEntry[];
-  skipOverrides: SkipOverride[];
+  datePlans: CalendarDatePlan[];
   todayKey: string;
 }> {
   const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
@@ -299,34 +242,22 @@ export async function getMonthActiveDays(): Promise<{
   const monthStartStr = monthStartDateKey(todayStr);
   const monthStart = zonedDateTimeToUtc(monthStartStr, timeZone);
 
-  const [{ data, error }, plansMap, { data: overrides, error: overridesError }] = await Promise.all([
+  const [{ data, error }, { snapshots, dayTypeMap }] = await Promise.all([
     supabase
       .from("activities")
       .select("start_time, type")
       .gte("start_time", monthStart.toISOString()),
-    fetchDayPlans(),
-    supabase
-      .from("schedule_overrides")
-      .select("date, slot")
-      .gte("date", monthStartStr)
-      .lte("date", todayStr)
-      .is("day_type_id", null),
+    getPlannedSlotSnapshotsInRange(dateKeyToLocalDate(monthStartStr), dateKeyToLocalDate(todayStr), timeZone),
   ]);
 
   if (error) console.error("[query] getMonthActiveDays failed", error.message);
-  if (overridesError) console.error("[query] getMonthActiveDays overrides failed", overridesError.message);
-
-  const dayPlans: DayPlanEntry[] = Array.from(plansMap.entries()).map(([dayOfWeek, plan]) => ({
-    dayOfWeek,
-    ...plan,
-  }));
 
   const activities: CalendarActivity[] = (data ?? []).map((activity) => ({
     ...activity,
     date: zonedDateKey(activity.start_time, timeZone),
   }));
 
-  return { activities, dayPlans, skipOverrides: (overrides as SkipOverride[] | null) ?? [], todayKey: todayStr };
+  return { activities, datePlans: snapshotsToDatePlans(snapshots, dayTypeMap), todayKey: todayStr };
 }
 
 export async function getWeekChecklistData() {

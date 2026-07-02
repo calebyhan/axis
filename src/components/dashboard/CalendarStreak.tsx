@@ -1,22 +1,19 @@
 "use client";
 
 import { CalendarMonth } from "@/components/calendar/CalendarMonth";
-import { buildCalendarActiveDays, type CalendarActivity } from "@/lib/calendar";
+import { buildCalendarActiveDays, type CalendarActivity, type CalendarDatePlan } from "@/lib/calendar";
 import { dateKeyToLocalDate } from "@/lib/time-zone";
-import type { DayPlanEntry } from "@/lib/queries/dashboard";
 
 interface Props {
   streak: number;
   activities: CalendarActivity[];
-  dayPlans: DayPlanEntry[];
-  skipOverrides: { date: string; slot: "workout" | "cardio" }[];
+  datePlans: CalendarDatePlan[];
   todayKey: string;
 }
 
-export function CalendarStreak({ streak, activities, dayPlans, skipOverrides, todayKey }: Props) {
+export function CalendarStreak({ streak, activities, datePlans, todayKey }: Props) {
   const today = dateKeyToLocalDate(todayKey);
-  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
-  const activeDays = buildCalendarActiveDays(activities, dayPlans, skipOverrides, today, monthStart);
+  const activeDays = buildCalendarActiveDays(activities, datePlans, today);
 
   return (
     <CalendarMonth

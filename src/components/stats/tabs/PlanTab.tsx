@@ -239,21 +239,13 @@ function buildPlanCalendarMonths(
     if (!firstDate || date < firstDate) firstDate = date;
   }
 
-  for (const override of planCalendarData.skipOverrides) {
-    const date = parseLocalDate(override.date);
-    if (!firstDate || date < firstDate) firstDate = date;
-  }
-
   if (!firstDate) return [];
 
   const today = dateKeyToLocalDate(planCalendarData.todayKey);
-  const visibleStart = new Date(firstDate.getFullYear(), firstDate.getMonth(), 1);
   const activeDays = buildCalendarActiveDays(
     planCalendarData.activities,
-    planCalendarData.dayPlans,
-    planCalendarData.skipOverrides,
-    today,
-    visibleStart
+    planCalendarData.datePlans,
+    today
   );
 
   for (const [date, count] of activeDays) {
