@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { saveNotificationPreferences, saveProfile, saveWeeklyScheduleDay } from "@/app/(tabs)/settings/actions";
+import { clearGeminiApiKey, saveGeminiApiKey, saveNotificationPreferences, saveProfile, saveWeeklyScheduleDay } from "@/app/(tabs)/settings/actions";
+import type { GeminiUsageSummary } from "@/lib/gemini/usage";
 import { Select } from "@/components/ui/Select";
 import { MiniHeatmap } from "@/components/heatmap/MiniHeatmap";
 import { ACCENT_COLORS } from "@/lib/accent-colors";
@@ -63,6 +64,8 @@ interface Props {
     error: string | null;
     detail?: string | null;
   };
+  geminiKeySet: boolean;
+  geminiUsage: GeminiUsageSummary | null;
 }
 
 type NotificationPrefsState = Omit<NotificationPreferences, "user_id">;
@@ -178,6 +181,15 @@ function Section({
       <h2 className="text-xs font-medium text-muted uppercase tracking-wide">{title}</h2>
       {children}
     </section>
+  );
+}
+
+function UsageStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-border bg-white/[0.025] px-2 py-2 text-center">
+      <div className="text-sm font-medium text-white/85">{value}</div>
+      <div className="text-[10px] text-muted uppercase tracking-wide mt-0.5">{label}</div>
+    </div>
   );
 }
 
@@ -1470,6 +1482,8 @@ export function SettingsClient({
   notificationSubscriptionCount,
   stravaConnected,
   stravaStatus,
+  geminiKeySet,
+  geminiUsage,
 }: Props) {
   const supabase = createClient();
   const { refresh, push } = useRouter();
@@ -1479,6 +1493,8 @@ export function SettingsClient({
   const cardioRestTypeId = findRestTypeId(dayTypes, "run");
   const [saveStatus, setSaveStatus] = useState<{ saving: boolean; saved: boolean; error: string | null }>({ saving: false, saved: false, error: null });
   const [disconnecting, setDisconnecting] = useState(false);
+  const [geminiKeyDraft, setGeminiKeyDraft] = useState("");
+  const [geminiKeyStatus, setGeminiKeyStatus] = useState<{ saving: boolean; error: string | null }>({ saving: false, error: null });
   const [cacheStatus, setCacheStatus] = useState<{
     clearing: boolean;
     message: string | null;
@@ -1632,6 +1648,27 @@ export function SettingsClient({
     setDisconnecting(false);
     if (error) setSaveStatus((prev) => ({ ...prev, error: "Failed to disconnect Strava. Please try again." }));
     else window.location.reload();
+  }
+
+  async function handleSaveGeminiKey() {
+    if (!geminiKeyDraft.trim() || geminiKeyStatus.saving) return;
+    setGeminiKeyStatus({ saving: true, error: null });
+    const { error } = await saveGeminiApiKey(geminiKeyDraft.trim());
+    if (error) {
+      setGeminiKeyStatus({ saving: false, error });
+      return;
+    }
+    setGeminiKeyDraft("");
+    setGeminiKeyStatus({ saving: false, error: null });
+    refresh();
+  }
+
+  async function handleClearGeminiKey() {
+    if (geminiKeyStatus.saving) return;
+    setGeminiKeyStatus({ saving: true, error: null });
+    const { error } = await clearGeminiApiKey();
+    setGeminiKeyStatus({ saving: false, error });
+    if (!error) refresh();
   }
 
   async function persistScheduleRow(dayIndex: number, workoutVal: string | null, cardioVal: string | null) {
@@ -2421,6 +2458,79 @@ export function SettingsClient({
           </div>
 
           <div className="order-2 xl:order-5">
+            <Section title="AI Summaries">
+              <div className="card p-4 flex flex-col gap-3">
+                <div>
+                  <div className="font-medium text-sm">
+                    {geminiKeySet ? "Connected" : "Not connected"}
+                  </div>
+                  <div className="text-xs text-muted mt-0.5">
+                    {geminiKeySet
+                      ? "Used only for your own AI run, workout, and weekly summaries — never shared."
+                      : "Add a free Gemini API key to enable AI-generated summaries."}
+                  </div>
+                </div>
+                {geminiKeySet && geminiUsage && (
+                  <div className="grid grid-cols-3 gap-2">
+                    <UsageStat
+                      label="Per minute"
+                      value={`${geminiUsage.requestsLastMinute}/${geminiUsage.limits.requestsPerMinute}`}
+                    />
+                    <UsageStat
+                      label="Tokens/min"
+                      value={`${Math.round(geminiUsage.tokensLastMinute / 1000)}k/${Math.round(geminiUsage.limits.tokensPerMinute / 1000)}k`}
+                    />
+                    <UsageStat
+                      label="Per day"
+                      value={`${geminiUsage.requestsToday}/${geminiUsage.limits.requestsPerDay}`}
+                    />
+                  </div>
+                )}
+                {geminiKeySet ? (
+                  <button
+                    type="button"
+                    onClick={handleClearGeminiKey}
+                    disabled={geminiKeyStatus.saving}
+                    className="w-full border border-red-400/30 py-3 rounded-lg text-sm text-red-400 hover:border-red-400/60 transition-colors disabled:opacity-50"
+                  >
+                    {geminiKeyStatus.saving ? "Removing…" : "Remove key"}
+                  </button>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    <input
+                      type="password"
+                      value={geminiKeyDraft}
+                      onChange={(e) => setGeminiKeyDraft(e.target.value)}
+                      placeholder="Gemini API key"
+                      autoComplete="off"
+                      className="w-full rounded-lg border border-border bg-white/[0.03] px-3 py-2 text-sm text-white placeholder:text-white/30"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveGeminiKey}
+                      disabled={geminiKeyStatus.saving || !geminiKeyDraft.trim()}
+                      className="w-full border border-border py-3 rounded-lg text-sm text-muted hover:text-white transition-colors disabled:opacity-50"
+                    >
+                      {geminiKeyStatus.saving ? "Saving…" : "Save key"}
+                    </button>
+                  </div>
+                )}
+                {geminiKeyStatus.error && (
+                  <div className="text-xs text-red-400">{geminiKeyStatus.error}</div>
+                )}
+                <Link
+                  href="https://aistudio.google.com/apikey"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs text-muted underline underline-offset-2 hover:text-white"
+                >
+                  Get a free Gemini API key
+                </Link>
+              </div>
+            </Section>
+          </div>
+
+          <div className="order-3 xl:order-6">
             <Section title="Data & Storage">
               <div className="card p-4 flex flex-col gap-3">
                 <div>
@@ -2529,7 +2639,7 @@ export function SettingsClient({
             </Section>
           </div>
 
-          <div className="order-6">
+          <div className="order-7">
             <Section title="Account">
               <button
                 type="button"

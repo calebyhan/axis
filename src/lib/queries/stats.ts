@@ -3,7 +3,7 @@ import { computeE1RM } from "@/lib/e1rm";
 import type { CalendarActivity, CalendarDatePlan } from "@/lib/calendar";
 import { getUserTimeZone } from "@/lib/queries/profile";
 import { getPlannedSlotSnapshotsInRange, getVisibleStart, snapshotsToDatePlans } from "@/lib/queries/adherence";
-import { addDateKeyDays, dateKeyToLocalDate, formatZonedDate, zonedDateKey } from "@/lib/time-zone";
+import { addDateKeyDays, dateKeyToLocalDate, formatZonedDate, startOfWeekDateKey, zonedDateKey, zonedDateTimeToUtc } from "@/lib/time-zone";
 import {
   getPreviousStatsRangeBounds,
   getStatsChartBucketDateKey,
@@ -13,7 +13,9 @@ import {
 } from "@/lib/stats-ranges";
 import { computeStrengthBalance, strengthInputsFromExerciseSets, type StrengthSetDescriptor } from "@/lib/strength-balance";
 import { addMuscleTagSets, muscleTagSummaries } from "@/lib/muscle-tags";
-import { buildDailyTrainingLoads, computeATLCTLTSB } from "@/lib/training-load";
+import { buildDailyTrainingLoads, computeATLCTLTSB, type DailyLoad } from "@/lib/training-load";
+import { getAdherenceHistory, getCurrentWeekAdherence } from "@/lib/queries/adherence";
+import { classifyTrend, type WeightTrend } from "@/lib/body-weight-trend";
 import {
   DEFAULT_HR_ZONES,
   DEFAULT_MAX_HEART_RATE,
@@ -519,6 +521,194 @@ export async function getTrainingLoadHistory(range: TimeRange = "month") {
   );
 
   return computeATLCTLTSB(loads).filter((point) => point.date >= visibleStartKey);
+}
+
+export interface WeeklySummaryWeek {
+  weekStart: string;
+  runTL: number;
+  strengthTL: number;
+  adherenceRate: number | null;
+}
+
+export interface WeeklySummaryHighlight {
+  label: string;
+  magnitude: number;
+}
+
+export interface WeeklySummaryContext {
+  currentWeek: WeeklySummaryWeek & {
+    ctl: number;
+    atl: number;
+    tsb: number;
+    bodyWeightTrend: WeightTrend;
+    prCount: number;
+    prExerciseNames: string[];
+  };
+  priorWeeks: WeeklySummaryWeek[];
+  highlights: WeeklySummaryHighlight[];
+}
+
+function average(values: number[]): number {
+  if (values.length === 0) return 0;
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+function percentDelta(current: number, baseline: number): number {
+  if (baseline <= 0) return current > 0 ? 100 : 0;
+  return ((current - baseline) / baseline) * 100;
+}
+
+function bucketLoadsByWeek(loads: DailyLoad[]): Map<string, { runTL: number; strengthTL: number }> {
+  const byWeek = new Map<string, { runTL: number; strengthTL: number }>();
+  for (const load of loads) {
+    const weekStart = startOfWeekDateKey(load.date);
+    const entry = byWeek.get(weekStart) ?? { runTL: 0, strengthTL: 0 };
+    entry.runTL += load.runTL;
+    entry.strengthTL += load.strengthTL;
+    byWeek.set(weekStart, entry);
+  }
+  return byWeek;
+}
+
+// Assembles cross-domain context (run load, strength load, adherence, body weight) for the
+// AI weekly summary. All comparison arithmetic (deltas vs. trailing average) happens here so
+// the prompt only ever narrates pre-computed numbers, never raw series.
+export async function getWeeklySummaryContext(weekStart: string): Promise<WeeklySummaryContext> {
+  const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
+  const { data: { user } } = await supabase.auth.getUser();
+
+  const priorWeeksCount = 5;
+  const rangeStartKey = addDateKeyDays(weekStart, -7 * priorWeeksCount);
+  const rangeEndKey = addDateKeyDays(weekStart, 6);
+  const rangeStartInstant = zonedDateTimeToUtc(rangeStartKey, timeZone).toISOString();
+  const rangeEndExclusiveInstant = zonedDateTimeToUtc(addDateKeyDays(rangeEndKey, 1), timeZone).toISOString();
+
+  const [activitiesRes, setsRes, profileRes, adherenceHistory, currentAdherence, bodyRes, prs] = await Promise.all([
+    supabase
+      .from("activities")
+      .select("type, source, start_time, duration, avg_heartrate, suffer_score")
+      .in("type", ["run", "manual_run"])
+      .gte("start_time", rangeStartInstant)
+      .lt("start_time", rangeEndExclusiveInstant),
+    supabase
+      .from("session_sets")
+      .select("reps, weight, rpe, activities!inner(start_time)")
+      .eq("activities.type", "workout")
+      .gte("activities.start_time", rangeStartInstant)
+      .lt("activities.start_time", rangeEndExclusiveInstant),
+    user
+      ? supabase
+          .from("profiles")
+          .select("hr_zones, hr_zone_method, max_heart_rate, strava_hr_zones")
+          .eq("id", user.id)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    getAdherenceHistory("month"),
+    getCurrentWeekAdherence(),
+    supabase
+      .from("daily_checkins")
+      .select("date, body_weight")
+      .gte("date", rangeStartKey)
+      .lt("date", rangeEndKey)
+      .order("date"),
+    getWorkoutPersonalRecords("week"),
+  ]);
+
+  if (activitiesRes.error) console.error("[query] getWeeklySummaryContext activities failed", activitiesRes.error.message);
+  if (setsRes.error) console.error("[query] getWeeklySummaryContext sets failed", setsRes.error.message);
+  if (profileRes.error) console.error("[query] getWeeklySummaryContext profile failed", profileRes.error.message);
+
+  const activities = activitiesRes.data ?? [];
+  const customHRZones = normalizeHRZones(profileRes.data?.hr_zones);
+  const stravaHRZones = normalizeHRZones(profileRes.data?.strava_hr_zones);
+  const maxHRZones = maxHeartRateToZones(profileRes.data?.max_heart_rate ?? DEFAULT_MAX_HEART_RATE) ?? DEFAULT_HR_ZONES;
+  const hrZoneMethod = normalizeHRZoneMethod(profileRes.data?.hr_zone_method) ?? (customHRZones ? "custom" : stravaHRZones ? "strava" : "max_hr");
+  const activeHRZones = hrZoneMethod === "custom"
+    ? customHRZones ?? maxHRZones
+    : hrZoneMethod === "strava"
+      ? stravaHRZones ?? maxHRZones
+      : maxHRZones;
+
+  const strengthSets = (setsRes.data ?? []).flatMap((set) => {
+    const act = normalizeRelation<{ start_time: string }>(set.activities);
+    if (!act) return [];
+    return [{ start_time: act.start_time, reps: set.reps, weight: set.weight, rpe: set.rpe }];
+  });
+
+  const loads = buildDailyTrainingLoads(activities, strengthSets, rangeStartKey, rangeEndKey, timeZone, activeHRZones);
+  const loadPoints = computeATLCTLTSB(loads);
+  const latestPoint = loadPoints[loadPoints.length - 1];
+  const weeklyLoads = bucketLoadsByWeek(loads);
+  const adherenceByWeek = new Map(adherenceHistory.map((week) => [week.weekStart, week.summary.completionRate]));
+
+  const currentLoad = weeklyLoads.get(weekStart) ?? { runTL: 0, strengthTL: 0 };
+  const priorWeeks: WeeklySummaryWeek[] = [];
+  for (let i = priorWeeksCount; i >= 1; i--) {
+    const priorWeekStart = addDateKeyDays(weekStart, -7 * i);
+    const priorLoad = weeklyLoads.get(priorWeekStart) ?? { runTL: 0, strengthTL: 0 };
+    priorWeeks.push({
+      weekStart: priorWeekStart,
+      runTL: Math.round(priorLoad.runTL),
+      strengthTL: Math.round(priorLoad.strengthTL),
+      adherenceRate: adherenceByWeek.get(priorWeekStart) ?? null,
+    });
+  }
+
+  const bodyReadings = (bodyRes.data ?? [])
+    .filter((row): row is { date: string; body_weight: number } => row.body_weight != null)
+    .map((row) => ({ date: dateKeyToLocalDate(row.date), weight: row.body_weight }));
+
+  const priorAvgRunTL = average(priorWeeks.map((w) => w.runTL));
+  const priorAvgStrengthTL = average(priorWeeks.map((w) => w.strengthTL));
+  const priorAdherenceRates = priorWeeks.map((w) => w.adherenceRate).filter((rate): rate is number => rate != null);
+  const priorAvgAdherence = average(priorAdherenceRates);
+
+  const runTLDelta = percentDelta(currentLoad.runTL, priorAvgRunTL);
+  const strengthTLDelta = percentDelta(currentLoad.strengthTL, priorAvgStrengthTL);
+  const currentAdherenceRate = currentAdherence.summary.completionRate;
+  const adherenceDelta = currentAdherenceRate != null && priorAdherenceRates.length > 0
+    ? currentAdherenceRate - priorAvgAdherence
+    : null;
+
+  const allAdherenceRates = [...priorAdherenceRates, ...(currentAdherenceRate != null ? [currentAdherenceRate] : [])];
+  const isLowestAdherenceInWindow = currentAdherenceRate != null && allAdherenceRates.length > 1
+    && currentAdherenceRate === Math.min(...allAdherenceRates);
+
+  const highlights: WeeklySummaryHighlight[] = [];
+  if (priorWeeks.length > 0) {
+    highlights.push({
+      label: `Run training load is ${runTLDelta >= 0 ? "up" : "down"} ${Math.abs(runTLDelta).toFixed(0)}% vs. the ${priorWeeksCount}-week average`,
+      magnitude: Math.abs(runTLDelta),
+    });
+    highlights.push({
+      label: `Strength training load is ${strengthTLDelta >= 0 ? "up" : "down"} ${Math.abs(strengthTLDelta).toFixed(0)}% vs. the ${priorWeeksCount}-week average`,
+      magnitude: Math.abs(strengthTLDelta),
+    });
+  }
+  if (adherenceDelta != null) {
+    highlights.push({
+      label: `Adherence this week is ${adherenceDelta >= 0 ? "up" : "down"} ${Math.abs(Math.round(adherenceDelta))} points vs. the recent average${isLowestAdherenceInWindow ? " and is the lowest of the last several weeks" : ""}`,
+      magnitude: Math.abs(adherenceDelta) + (isLowestAdherenceInWindow ? 25 : 0),
+    });
+  }
+  highlights.sort((a, b) => b.magnitude - a.magnitude);
+
+  return {
+    currentWeek: {
+      weekStart,
+      runTL: Math.round(currentLoad.runTL),
+      strengthTL: Math.round(currentLoad.strengthTL),
+      adherenceRate: currentAdherenceRate,
+      ctl: latestPoint?.ctl ?? 0,
+      atl: latestPoint?.atl ?? 0,
+      tsb: latestPoint?.tsb ?? 0,
+      bodyWeightTrend: classifyTrend(bodyReadings),
+      prCount: prs.length,
+      prExerciseNames: Array.from(new Set(prs.map((pr) => pr.exerciseName))),
+    },
+    priorWeeks,
+    highlights,
+  };
 }
 
 export interface HistoricalPlanCalendarData {

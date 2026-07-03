@@ -7,6 +7,12 @@ import { addMuscleTagSets, muscleTagSummaries } from "@/lib/muscle-tags";
 import { hasSplits, resolveSplitsForUnits } from "@/lib/splits";
 import { computeRunTrainingLoad } from "@/lib/training-load";
 import { formatZonedDate } from "@/lib/time-zone";
+import { createClient } from "@/lib/supabase/server";
+import { classifyEffort } from "@/lib/effort-classification";
+import { resolveActiveHRZones } from "@/lib/hr-zones";
+import { normalizePaceZones } from "@/lib/pace-zones";
+import { isRunEligibleForSummary, isWorkoutEligibleForSummary } from "@/lib/ai/summary-eligibility";
+import { AiSummaryCard } from "@/components/activity/AiSummaryCard";
 import { MuscleHeatmap } from "@/components/heatmap/MuscleHeatmap";
 import { formatDistance, formatPace, distanceUnit, formatWeight, weightUnit } from "@/lib/units";
 import { RunStreams } from "@/components/activity/RunStreams";
@@ -264,6 +270,42 @@ export default async function ActivityDetailPage({
     };
   });
 
+  // ── AI summary: eligibility + cached content ────────────────────────────
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+
+  let aiSummaryEligible = false;
+  if (isRun) {
+    const { data: profile } = user
+      ? await supabase
+          .from("profiles")
+          .select("hr_zones, hr_zone_method, max_heart_rate, strava_hr_zones, pace_zones")
+          .eq("id", user.id)
+          .maybeSingle()
+      : { data: null };
+    const classification = classifyEffort(activity, resolveActiveHRZones(profile), normalizePaceZones(profile?.pace_zones));
+    aiSummaryEligible = isRunEligibleForSummary({
+      distance: activity.distance ?? 0,
+      duration: activity.duration ?? 0,
+      tier: classification.tier,
+    });
+  } else if (isWorkout) {
+    aiSummaryEligible = isWorkoutEligibleForSummary({
+      exerciseCount: exerciseGroups.size,
+      totalSets: sets.length,
+    });
+  }
+
+  const { data: cachedAiSummary } = user && aiSummaryEligible
+    ? await supabase
+        .from("ai_summaries")
+        .select("content")
+        .eq("user_id", user.id)
+        .eq("summary_type", isRun ? "run" : "workout")
+        .eq("subject_id", activity.id)
+        .maybeSingle()
+    : { data: null };
+
   // ── Run: derived stats ──────────────────────────────────────────────────
   const distanceKm = activity.distance ? activity.distance / 1000 : null;
   const stoppedTime =
@@ -368,6 +410,12 @@ export default async function ActivityDetailPage({
           )}
 
           <div className={hasRunPrimaryContent ? "contents xl:flex xl:min-w-0 xl:flex-col xl:gap-5" : "contents"}>
+            {aiSummaryEligible && (
+              <div className="order-1 xl:order-none">
+                <AiSummaryCard activityId={activity.id} kind="run" initialContent={cachedAiSummary?.content ?? null} />
+              </div>
+            )}
+
             {/* Summary stats grid */}
             <div className="order-2 grid grid-cols-2 gap-2 min-[380px]:grid-cols-3 sm:grid-cols-4 xl:order-none xl:grid-cols-2">
               <StatCard label="Distance" value={distanceKm ? formatDistance(distanceKm, units) : "—"} unit={distanceUnit(units)} />
@@ -465,6 +513,12 @@ export default async function ActivityDetailPage({
           </div>
 
           <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-5">
+            {aiSummaryEligible && (
+              <div className="order-first xl:order-none">
+                <AiSummaryCard activityId={activity.id} kind="workout" initialContent={cachedAiSummary?.content ?? null} />
+              </div>
+            )}
+
             <div className="order-1 grid grid-cols-2 gap-2 min-[380px]:grid-cols-3 sm:grid-cols-4 xl:order-none xl:grid-cols-2">
               <StatCard label="Duration" value={formatDuration(activity.duration)} />
               <StatCard label="Exercises" value={`${exerciseGroups.size}`} />

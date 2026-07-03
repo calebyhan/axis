@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getGeminiUsageSummary } from "@/lib/gemini/usage";
 import { SettingsClient } from "@/components/settings/SettingsClient";
 
 export default async function SettingsPage({
@@ -37,6 +38,8 @@ export default async function SettingsPage({
   ]);
 
   const stravaConnected = !!profile?.strava_access_token;
+  const geminiKeySet = !!profile?.gemini_api_key;
+  const geminiUsage = geminiKeySet ? await getGeminiUsageSummary(user.id) : null;
 
   return (
     <div className="page-shell">
@@ -46,12 +49,14 @@ export default async function SettingsPage({
         </div>
       </div>
       <SettingsClient
-        profile={profile}
+        profile={profile ? { ...profile, gemini_api_key: null } : null}
         schedule={schedule ?? []}
         dayTypes={dayTypes ?? []}
         notificationPreferences={notificationPreferences}
         notificationSubscriptionCount={notificationSubscriptionCount ?? 0}
         stravaConnected={stravaConnected}
+        geminiKeySet={geminiKeySet}
+        geminiUsage={geminiUsage}
         stravaStatus={{
           connected: params.strava_connected === "1",
           error: params.strava_error ?? null,

@@ -82,6 +82,28 @@ export function maxHeartRateToZones(value: unknown): HRZone[] | null {
   ]);
 }
 
+export interface HRZoneProfileFields {
+  hr_zones?: unknown;
+  hr_zone_method?: unknown;
+  max_heart_rate?: unknown;
+  strava_hr_zones?: unknown;
+}
+
+// Resolves the HR zones actually in effect for a user, following the same
+// custom → strava → max_hr fallback order used throughout the stats/training-load queries.
+export function resolveActiveHRZones(profile: HRZoneProfileFields | null | undefined): HRZone[] {
+  const customHRZones = normalizeHRZones(profile?.hr_zones);
+  const stravaHRZones = normalizeHRZones(profile?.strava_hr_zones);
+  const maxHRZones = maxHeartRateToZones(profile?.max_heart_rate ?? DEFAULT_MAX_HEART_RATE) ?? DEFAULT_HR_ZONES;
+  const hrZoneMethod = normalizeHRZoneMethod(profile?.hr_zone_method) ?? (customHRZones ? "custom" : stravaHRZones ? "strava" : "max_hr");
+
+  return hrZoneMethod === "custom"
+    ? customHRZones ?? maxHRZones
+    : hrZoneMethod === "strava"
+      ? stravaHRZones ?? maxHRZones
+      : maxHRZones;
+}
+
 export function normalizeHRZoneBoundaries(value: unknown): number[] | null {
   if (!Array.isArray(value) || value.length !== REQUIRED_BOUNDARY_COUNT) return null;
 

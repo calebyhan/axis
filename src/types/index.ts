@@ -211,6 +211,7 @@ export interface Profile {
   last_hr_zone_suggestion_basis: Record<string, unknown> | null;
   last_pace_zone_suggestion_basis: Record<string, unknown> | null;
   last_zone_suggestions_generated_at: string | null;
+  gemini_api_key: string | null;
 }
 
 export interface DailyCheckin {

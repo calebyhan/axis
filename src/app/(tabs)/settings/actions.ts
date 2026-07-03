@@ -146,6 +146,37 @@ function validTime(value: string | undefined): boolean {
   return value === undefined || /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(value);
 }
 
+export async function saveGeminiApiKey(apiKey: string): Promise<{ error: string | null }> {
+  const { supabase, user } = await getSession();
+  if (!user) return { error: "Not authenticated" };
+
+  const trimmed = apiKey.trim();
+  if (trimmed.length < 20 || trimmed.length > 200 || /\s/.test(trimmed)) {
+    return { error: "That doesn't look like a valid Gemini API key." };
+  }
+
+  const { error } = await supabase
+    .from("profiles")
+    .upsert({ id: user.id, gemini_api_key: trimmed }, { onConflict: "id" });
+
+  if (error) return { error: error.message };
+  revalidatePath("/settings");
+  return { error: null };
+}
+
+export async function clearGeminiApiKey(): Promise<{ error: string | null }> {
+  const { supabase, user } = await getSession();
+  if (!user) return { error: "Not authenticated" };
+
+  const { error } = await supabase
+    .from("profiles")
+    .upsert({ id: user.id, gemini_api_key: null }, { onConflict: "id" });
+
+  if (error) return { error: error.message };
+  revalidatePath("/settings");
+  return { error: null };
+}
+
 export async function saveNotificationPreferences(
   payload: NotificationPreferencesPayload
 ): Promise<{ error: string | null }> {
