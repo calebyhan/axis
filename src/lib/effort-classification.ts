@@ -10,6 +10,18 @@ export interface EffortClassification {
   signals: string[];
 }
 
+export interface EffortSplitLike {
+  average_speed?: number | null;
+}
+
+// Splits can be stored either as a flat array or grouped per unit ({ metric, standard }) —
+// mirrors the shape ActivitySplits (src/types/index.ts) and src/lib/splits.ts already handle.
+export type EffortSplitsLike =
+  | EffortSplitLike[]
+  | { metric?: EffortSplitLike[] | null; standard?: EffortSplitLike[] | null }
+  | null
+  | undefined;
+
 export interface ClassificationInput {
   avg_heartrate?: number | null;
   avg_pace?: number | null;
@@ -17,6 +29,8 @@ export interface ClassificationInput {
   best_efforts?: BestEffort[] | null;
   distance?: number | null;
   duration?: number | null;
+  splits?: EffortSplitsLike;
+  laps?: EffortSplitLike[] | null;
 }
 
 const TIER_WEIGHTS: Record<EffortTier, number> = {
@@ -44,7 +58,57 @@ function getPaceZoneIndex(paceSecPerKm: number, zones: PaceZone[]): number {
   return 1;
 }
 
+const MIN_SPLITS_FOR_INTERVAL_CHECK = 4;
+const INTERVAL_PACE_CV_THRESHOLD = 0.25;
+
+// Pace variance is a unit-agnostic ratio, so either group alone is fine; no unit conversion needed.
+function flattenSplits(splits: EffortSplitsLike): EffortSplitLike[] {
+  if (!splits) return [];
+  if (Array.isArray(splits)) return splits;
+  if (Array.isArray(splits.metric) && splits.metric.length > 0) return splits.metric;
+  if (Array.isArray(splits.standard) && splits.standard.length > 0) return splits.standard;
+  return [];
+}
+
+function paceCoefficientOfVariation(splits: EffortSplitsLike): number | null {
+  const speeds = flattenSplits(splits)
+    .map((s) => s.average_speed)
+    .filter((s): s is number => typeof s === "number" && s > 0);
+  if (speeds.length < MIN_SPLITS_FOR_INTERVAL_CHECK) return null;
+
+  const mean = speeds.reduce((sum, s) => sum + s, 0) / speeds.length;
+  if (mean <= 0) return null;
+  const variance = speeds.reduce((sum, s) => sum + (s - mean) ** 2, 0) / speeds.length;
+  return Math.sqrt(variance) / mean;
+}
+
+// Interval sessions (hard reps + slow recovery) can average out to an "easy" HR/pace/suffer
+// score even though no rep was easy. A high pace swing across splits/laps is a strong signal
+// that session-wide averages are understating effort.
+function hasIntervalPattern(activity: ClassificationInput): boolean {
+  const cv = paceCoefficientOfVariation(activity.splits) ?? paceCoefficientOfVariation(activity.laps);
+  return cv !== null && cv >= INTERVAL_PACE_CV_THRESHOLD;
+}
+
 export function classifyEffort(
+  activity: ClassificationInput,
+  hrZones: HRZone[] | null,
+  paceZones: PaceZone[] | null
+): EffortClassification {
+  const base = classifyByAverages(activity, hrZones, paceZones);
+
+  if (base.tier === "easy" && hasIntervalPattern(activity)) {
+    return {
+      tier: "hard",
+      vdotWeight: TIER_WEIGHTS.hard,
+      signals: [...base.signals, "High pace variance across splits (interval pattern)"],
+    };
+  }
+
+  return base;
+}
+
+function classifyByAverages(
   activity: ClassificationInput,
   hrZones: HRZone[] | null,
   paceZones: PaceZone[] | null

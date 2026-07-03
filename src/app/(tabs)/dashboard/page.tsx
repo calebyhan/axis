@@ -42,7 +42,7 @@ export default async function DashboardPage() {
   const { data: cachedWeeklySummary } = user
     ? await supabase
         .from("ai_summaries")
-        .select("content")
+        .select("content, generated_at")
         .eq("user_id", user.id)
         .eq("summary_type", "weekly")
         .eq("subject_id", weekStart)
@@ -82,7 +82,11 @@ export default async function DashboardPage() {
       <div className="mobile-landscape-stack grid gap-5 xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start">
         <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-5">
           <div className="order-1 grid gap-5 xl:order-none">
-            <WeeklyAiSummaryCard weekStart={weekStart} initialContent={cachedWeeklySummary?.content ?? null} />
+            <WeeklyAiSummaryCard
+              weekStart={weekStart}
+              initialContent={cachedWeeklySummary?.content ?? null}
+              initialGeneratedAt={cachedWeeklySummary?.generated_at ?? null}
+            />
             <div className="card p-5 sm:p-6">
               <div className="text-[11px] uppercase tracking-[0.24em] text-white/45 mb-3">This Week</div>
               <WeeklyStatsSummary {...weeklyStats} units={units} />

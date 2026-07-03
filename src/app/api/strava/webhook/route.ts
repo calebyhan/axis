@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { refreshStravaToken } from "@/lib/strava/token";
 import { buildActivityRow, mapStravaSportType } from "@/lib/strava/activity-row";
 import { sendNotificationToUser } from "@/lib/notifications/send";
+import { autoGenerateRunSummary } from "@/lib/ai/auto-generate";
 import {
   getStravaWebhookSigningSecret,
   getStravaWebhookVerifyToken,
@@ -300,11 +301,13 @@ async function processWebhookEvent(payload: StravaWebhookPayload) {
 
   if (linkedWorkout) return;
 
-  const { error: upsertError } = await supabase
+  const { data: upsertedActivity, error: upsertError } = await supabase
     .from("activities")
     .upsert(buildActivityRow(profile.id, payload.object_id, activity), {
       onConflict: "strava_activity_id",
-    });
+    })
+    .select("id")
+    .single();
 
   if (upsertError) {
     console.error("[webhook] Activity upsert failed", {
@@ -316,4 +319,8 @@ async function processWebhookEvent(payload: StravaWebhookPayload) {
 
   revalidatePath("/dashboard");
   revalidatePath("/activity");
+
+  if (upsertedActivity) {
+    await autoGenerateRunSummary(supabase, profile.id, upsertedActivity.id);
+  }
 }

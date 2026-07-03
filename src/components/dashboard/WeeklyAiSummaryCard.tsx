@@ -3,14 +3,17 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { generateWeeklySummary } from "@/lib/ai/actions";
+import { formatRelativeTime } from "@/lib/format-relative-time";
 
 interface Props {
   weekStart: string;
   initialContent: string | null;
+  initialGeneratedAt: string | null;
 }
 
-export function WeeklyAiSummaryCard({ weekStart, initialContent }: Props) {
+export function WeeklyAiSummaryCard({ weekStart, initialContent, initialGeneratedAt }: Props) {
   const [content, setContent] = useState(initialContent);
+  const [generatedAt, setGeneratedAt] = useState(initialGeneratedAt);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
@@ -25,6 +28,7 @@ export function WeeklyAiSummaryCard({ weekStart, initialContent }: Props) {
       return;
     }
     setContent(result.content);
+    setGeneratedAt(result.generatedAt);
     router.refresh();
   }
 
@@ -57,7 +61,14 @@ export function WeeklyAiSummaryCard({ weekStart, initialContent }: Props) {
       </div>
 
       {content ? (
-        <p className="mt-3 text-sm text-white/80 whitespace-pre-line">{content}</p>
+        <>
+          <p className="mt-3 text-sm text-white/80 whitespace-pre-line">{content}</p>
+          {generatedAt && (
+            <p className="mt-2 text-[11px] text-white/35" suppressHydrationWarning>
+              Last generated {formatRelativeTime(generatedAt)}
+            </p>
+          )}
+        </>
       ) : (
         <div className="mt-3">
           <button

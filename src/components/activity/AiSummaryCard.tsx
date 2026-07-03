@@ -3,15 +3,18 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { generateRunSummary, generateWorkoutSummary } from "@/lib/ai/actions";
+import { formatRelativeTime } from "@/lib/format-relative-time";
 
 interface Props {
   activityId: string;
   kind: "run" | "workout";
   initialContent: string | null;
+  initialGeneratedAt: string | null;
 }
 
-export function AiSummaryCard({ activityId, kind, initialContent }: Props) {
+export function AiSummaryCard({ activityId, kind, initialContent, initialGeneratedAt }: Props) {
   const [content, setContent] = useState(initialContent);
+  const [generatedAt, setGeneratedAt] = useState(initialGeneratedAt);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
@@ -27,6 +30,7 @@ export function AiSummaryCard({ activityId, kind, initialContent }: Props) {
       return;
     }
     setContent(result.content);
+    setGeneratedAt(result.generatedAt);
     router.refresh();
   }
 
@@ -59,7 +63,14 @@ export function AiSummaryCard({ activityId, kind, initialContent }: Props) {
       </div>
 
       {content ? (
-        <p className="text-sm text-muted whitespace-pre-line">{content}</p>
+        <>
+          <p className="text-sm text-muted whitespace-pre-line">{content}</p>
+          {generatedAt && (
+            <p className="text-[11px] text-white/35" suppressHydrationWarning>
+              Last generated {formatRelativeTime(generatedAt)}
+            </p>
+          )}
+        </>
       ) : (
         <button
           type="button"

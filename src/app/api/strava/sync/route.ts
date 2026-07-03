@@ -1,8 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getActivities, getActivity } from "@/lib/strava/client";
 import { buildActivityRow, isSupportedCardioSport } from "@/lib/strava/activity-row";
+import { autoGenerateRunSummary } from "@/lib/ai/auto-generate";
 
 export const runtime = "nodejs";
 
@@ -56,16 +57,26 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unsupported Strava activity type" }, { status: 400 });
   }
 
-  const { error } = await supabase
+  const { data: upsertedActivity, error } = await supabase
     .from("activities")
     .upsert(buildActivityRow(user.id, activityId, activity as Record<string, unknown>), {
       onConflict: "strava_activity_id",
-    });
+    })
+    .select("id")
+    .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   revalidatePath("/dashboard");
   revalidatePath("/activity");
+
+  if (upsertedActivity) {
+    const userId = user.id;
+    const activityRowId = upsertedActivity.id;
+    after(async () => {
+      await autoGenerateRunSummary(supabase, userId, activityRowId);
+    });
+  }
 
   return NextResponse.json({ ok: true });
 }

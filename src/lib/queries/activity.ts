@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { classifyEffort, type EffortTier } from "@/lib/effort-classification";
 import { estimateVDOT, estimateVO2maxFromHR } from "@/lib/vdot";
@@ -27,8 +28,10 @@ export async function getActivitiesFeed(type?: "run" | "workout", limit = 30) {
   return data ?? [];
 }
 
-export async function getActivityWithSets(activityId: string) {
-  const supabase = await createClient();
+// `db` lets callers without a cookie-based session (webhook ingestion, background triggers)
+// inject an admin client instead of relying on the request-scoped session client.
+export async function getActivityWithSets(activityId: string, db?: SupabaseClient) {
+  const supabase = db ?? await createClient();
 
   const [{ data: activity, error: activityError }, { data: sets, error: setsError }] = await Promise.all([
     supabase.from("activities").select("*").eq("id", activityId).single(),
@@ -114,28 +117,31 @@ interface RunForTrailingWindow {
 // (VDOT vs. peers, HR drift at matched pace) the AI summary narrates. All comparison math
 // happens here so the prompt only ever receives pre-computed numbers, never a raw list to
 // compare itself against.
+// `db`/`userId` let callers without a cookie-based session (webhook ingestion, background
+// triggers) inject an admin client + explicit user id instead of relying on auth.getUser().
 export async function getRunTrailingWindow(
   activity: RunForTrailingWindow,
   tier: EffortTier,
-  limit = 8
+  limit = 8,
+  opts?: { db?: SupabaseClient; userId?: string }
 ): Promise<RunTrailingWindow> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const supabase = opts?.db ?? await createClient();
+  const userId = opts?.userId ?? (await supabase.auth.getUser()).data.user?.id;
 
   const [{ data: priorRuns, error }, profileRes] = await Promise.all([
     supabase
       .from("activities")
-      .select("id, start_time, distance, duration, avg_heartrate, avg_pace, suffer_score, best_efforts")
+      .select("id, start_time, distance, duration, avg_heartrate, avg_pace, suffer_score, best_efforts, splits, laps")
       .in("type", ["run", "manual_run"])
       .neq("id", activity.id)
       .lt("start_time", activity.start_time)
       .order("start_time", { ascending: false })
       .limit(40),
-    user
+    userId
       ? supabase
           .from("profiles")
           .select("hr_zones, hr_zone_method, max_heart_rate, strava_hr_zones, pace_zones")
-          .eq("id", user.id)
+          .eq("id", userId)
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
   ]);
@@ -237,8 +243,8 @@ function firstRelation<T>(value: T | T[] | null | undefined): T | null {
 // Looks at the trailing weeks of strength sessions to detect persistence (the same balance
 // axis lagging session after session) and near-miss PRs, so the AI summary can narrate a
 // multi-session trend instead of restating this session's own balance nudges.
-export async function getWorkoutTrailingWindow(activityId: string, weeks = 6): Promise<WorkoutTrailingWindow> {
-  const supabase = await createClient();
+export async function getWorkoutTrailingWindow(activityId: string, weeks = 6, db?: SupabaseClient): Promise<WorkoutTrailingWindow> {
+  const supabase = db ?? await createClient();
 
   const { data: currentActivity, error: activityError } = await supabase
     .from("activities")

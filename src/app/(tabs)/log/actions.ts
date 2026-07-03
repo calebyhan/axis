@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/supabase/server";
 import { normalizeTimeZone } from "@/lib/time-zone";
+import { autoGenerateRunSummary, autoGenerateWorkoutSummary } from "@/lib/ai/auto-generate";
 
 interface WorkoutSetPayload {
   exercise_id: string;
@@ -118,7 +119,13 @@ export async function saveWorkoutSession(payload: SaveWorkoutPayload): Promise<{
   revalidatePath("/activity");
   revalidatePath("/stats");
 
-  return { activityId: data as string, error: null };
+  const newActivityId = data as string;
+  const userId = user.id;
+  after(async () => {
+    await autoGenerateWorkoutSummary(supabase, userId, newActivityId);
+  });
+
+  return { activityId: newActivityId, error: null };
 }
 
 export async function saveManualRun(payload: SaveManualRunPayload): Promise<{ error: string | null }> {
@@ -140,16 +147,20 @@ export async function saveManualRun(payload: SaveManualRunPayload): Promise<{ er
 
   await rememberTimeZone(supabase, user.id, payload.timezone);
 
-  const { error } = await supabase.from("activities").insert({
-    user_id: user.id,
-    type: "manual_run",
-    source: "manual",
-    start_time: startTime.toISOString(),
-    duration: Math.floor(payload.duration),
-    distance: payload.distance,
-    suffer_score: payload.suffer_score,
-    notes: payload.notes,
-  });
+  const { data: insertedActivity, error } = await supabase
+    .from("activities")
+    .insert({
+      user_id: user.id,
+      type: "manual_run",
+      source: "manual",
+      start_time: startTime.toISOString(),
+      duration: Math.floor(payload.duration),
+      distance: payload.distance,
+      suffer_score: payload.suffer_score,
+      notes: payload.notes,
+    })
+    .select("id")
+    .single();
 
   if (error) {
     console.error("[action] saveManualRun failed", error.message);
@@ -159,6 +170,15 @@ export async function saveManualRun(payload: SaveManualRunPayload): Promise<{ er
   revalidatePath("/dashboard");
   revalidatePath("/activity");
   revalidatePath("/stats");
+
+  if (insertedActivity) {
+    const userId = user.id;
+    const newActivityId = insertedActivity.id;
+    after(async () => {
+      await autoGenerateRunSummary(supabase, userId, newActivityId);
+    });
+  }
+
   return { error: null };
 }
 

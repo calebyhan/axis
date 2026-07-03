@@ -129,6 +129,73 @@ describe("classifyEffort", () => {
     });
   });
 
+  describe("interval pattern rescue", () => {
+    function speedSplits(speeds: number[]) {
+      return speeds.map((average_speed) => ({ average_speed }));
+    }
+
+    it("bumps an otherwise-easy session to hard when splits show high pace variance", () => {
+      // Alternating hard reps (~4:00/km, speed ~4.17 m/s) and slow recovery jogs (~9:00/km, speed ~1.85 m/s)
+      const activity: ClassificationInput = {
+        suffer_score: 30,
+        splits: speedSplits([4.2, 1.9, 4.1, 1.85, 4.3, 1.9]),
+      };
+      const result = classifyEffort(activity, HR_ZONES, PACE_ZONES);
+      expect(result.tier).toBe("hard");
+      expect(result.signals.some((s) => s.includes("interval pattern"))).toBe(true);
+    });
+
+    it("uses laps as a fallback when splits are absent", () => {
+      const activity: ClassificationInput = {
+        suffer_score: 20,
+        laps: speedSplits([4.0, 2.0, 4.0, 2.0, 4.0]),
+      };
+      const result = classifyEffort(activity, HR_ZONES, PACE_ZONES);
+      expect(result.tier).toBe("hard");
+    });
+
+    it("does not rescue a session that's already moderate/hard/race", () => {
+      const activity: ClassificationInput = {
+        suffer_score: 65, // moderate
+        splits: speedSplits([4.2, 1.9, 4.1, 1.85, 4.3, 1.9]),
+      };
+      const result = classifyEffort(activity, HR_ZONES, PACE_ZONES);
+      expect(result.tier).toBe("moderate");
+    });
+
+    it("does not flag a steady run with normal pace variance as an interval session", () => {
+      const activity: ClassificationInput = {
+        suffer_score: 25,
+        splits: speedSplits([2.8, 2.85, 2.75, 2.9, 2.82]),
+      };
+      const result = classifyEffort(activity, HR_ZONES, PACE_ZONES);
+      expect(result.tier).toBe("easy");
+    });
+
+    it("requires at least a few splits before treating variance as a real pattern", () => {
+      const activity: ClassificationInput = {
+        suffer_score: 20,
+        splits: speedSplits([4.5, 1.5]),
+      };
+      const result = classifyEffort(activity, HR_ZONES, PACE_ZONES);
+      expect(result.tier).toBe("easy");
+    });
+
+    it("handles splits stored as a grouped { metric, standard } object instead of a flat array", () => {
+      const activity: ClassificationInput = {
+        suffer_score: 20,
+        splits: { metric: speedSplits([4.2, 1.9, 4.1, 1.85, 4.3, 1.9]), standard: [] },
+      };
+      const result = classifyEffort(activity, HR_ZONES, PACE_ZONES);
+      expect(result.tier).toBe("hard");
+    });
+
+    it("does not throw when splits is null or an empty grouped object", () => {
+      expect(() => classifyEffort({ suffer_score: 20, splits: null }, HR_ZONES, PACE_ZONES)).not.toThrow();
+      expect(() => classifyEffort({ suffer_score: 20, splits: {} }, HR_ZONES, PACE_ZONES)).not.toThrow();
+    });
+  });
+
   describe("key scenario: easy run has minimal weight", () => {
     it("easy run with slow pace and low HR gets tier D with low weight", () => {
       const easyRun: ClassificationInput = {

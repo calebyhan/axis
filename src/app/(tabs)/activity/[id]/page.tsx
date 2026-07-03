@@ -8,10 +8,7 @@ import { hasSplits, resolveSplitsForUnits } from "@/lib/splits";
 import { computeRunTrainingLoad } from "@/lib/training-load";
 import { formatZonedDate } from "@/lib/time-zone";
 import { createClient } from "@/lib/supabase/server";
-import { classifyEffort } from "@/lib/effort-classification";
-import { resolveActiveHRZones } from "@/lib/hr-zones";
-import { normalizePaceZones } from "@/lib/pace-zones";
-import { isRunEligibleForSummary, isWorkoutEligibleForSummary } from "@/lib/ai/summary-eligibility";
+import { isWorkoutEligibleForSummary } from "@/lib/ai/summary-eligibility";
 import { AiSummaryCard } from "@/components/activity/AiSummaryCard";
 import { MuscleHeatmap } from "@/components/heatmap/MuscleHeatmap";
 import { formatDistance, formatPace, distanceUnit, formatWeight, weightUnit } from "@/lib/units";
@@ -274,32 +271,18 @@ export default async function ActivityDetailPage({
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
-  let aiSummaryEligible = false;
-  if (isRun) {
-    const { data: profile } = user
-      ? await supabase
-          .from("profiles")
-          .select("hr_zones, hr_zone_method, max_heart_rate, strava_hr_zones, pace_zones")
-          .eq("id", user.id)
-          .maybeSingle()
-      : { data: null };
-    const classification = classifyEffort(activity, resolveActiveHRZones(profile), normalizePaceZones(profile?.pace_zones));
-    aiSummaryEligible = isRunEligibleForSummary({
-      distance: activity.distance ?? 0,
-      duration: activity.duration ?? 0,
-      tier: classification.tier,
-    });
-  } else if (isWorkout) {
-    aiSummaryEligible = isWorkoutEligibleForSummary({
-      exerciseCount: exerciseGroups.size,
-      totalSets: sets.length,
-    });
-  }
+  // Every run gets a summary — the old "easy tier" skip is gone now that classifyEffort
+  // corrects for interval sessions itself. Workouts still skip trivial sessions.
+  const aiSummaryEligible = isRun
+    ? true
+    : isWorkout
+      ? isWorkoutEligibleForSummary({ exerciseCount: exerciseGroups.size, totalSets: sets.length })
+      : false;
 
   const { data: cachedAiSummary } = user && aiSummaryEligible
     ? await supabase
         .from("ai_summaries")
-        .select("content")
+        .select("content, generated_at")
         .eq("user_id", user.id)
         .eq("summary_type", isRun ? "run" : "workout")
         .eq("subject_id", activity.id)
@@ -412,7 +395,12 @@ export default async function ActivityDetailPage({
           <div className={hasRunPrimaryContent ? "contents xl:flex xl:min-w-0 xl:flex-col xl:gap-5" : "contents"}>
             {aiSummaryEligible && (
               <div className="order-1 xl:order-none">
-                <AiSummaryCard activityId={activity.id} kind="run" initialContent={cachedAiSummary?.content ?? null} />
+                <AiSummaryCard
+                  activityId={activity.id}
+                  kind="run"
+                  initialContent={cachedAiSummary?.content ?? null}
+                  initialGeneratedAt={cachedAiSummary?.generated_at ?? null}
+                />
               </div>
             )}
 
@@ -515,7 +503,12 @@ export default async function ActivityDetailPage({
           <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-5">
             {aiSummaryEligible && (
               <div className="order-first xl:order-none">
-                <AiSummaryCard activityId={activity.id} kind="workout" initialContent={cachedAiSummary?.content ?? null} />
+                <AiSummaryCard
+                  activityId={activity.id}
+                  kind="workout"
+                  initialContent={cachedAiSummary?.content ?? null}
+                  initialGeneratedAt={cachedAiSummary?.generated_at ?? null}
+                />
               </div>
             )}
 
