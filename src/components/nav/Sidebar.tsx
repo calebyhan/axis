@@ -8,6 +8,7 @@ const TABS = [
   { href: "/activity", label: "Activity" },
   { href: "/log", label: "Log" },
   { href: "/stats", label: "Stats" },
+  { href: "/coach", label: "Coach" },
   { href: "/settings", label: "Settings" },
 ];
 

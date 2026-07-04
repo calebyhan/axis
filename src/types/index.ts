@@ -253,6 +253,55 @@ export interface PlannedSlotSnapshot {
   is_skipped: boolean;
 }
 
+export type GoalMetric =
+  | "5k_time"
+  | "10k_time"
+  | "half_marathon_time"
+  | "marathon_time"
+  | "ftp"
+  | "bench_1rm"
+  | "squat_1rm"
+  | "deadlift_1rm"
+  | "overhead_press_1rm"
+  | "body_weight"
+  | "weekly_run_volume"
+  | "weekly_strength_sessions"
+  | "custom";
+
+export type GoalStatus = "active" | "completed" | "abandoned";
+
+export interface Goal {
+  id: string;
+  user_id: string;
+  title: string;
+  description: string | null;
+  metric: GoalMetric | null;
+  target_value: number | null;
+  target_unit: string | null;
+  target_date: string | null;
+  status: GoalStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CoachConversation {
+  id: string;
+  user_id: string;
+  title: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type CoachMessageRole = "user" | "assistant";
+
+export interface CoachMessage {
+  id: string;
+  conversation_id: string;
+  role: CoachMessageRole;
+  content: string;
+  created_at: string;
+}
+
 export interface NotificationPreferences {
   user_id: string;
   enabled: boolean;

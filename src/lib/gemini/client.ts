@@ -50,7 +50,17 @@ async function logUsageEvent(userId: string, totalTokens: number, db?: SupabaseC
   if (error) console.error("[gemini] logUsageEvent failed", error.message);
 }
 
-async function geminiFetch(userId: string, prompt: string, db?: SupabaseClient): Promise<string> {
+export interface ChatTurn {
+  role: "user" | "model";
+  text: string;
+}
+
+async function geminiGenerate(
+  userId: string,
+  contents: ChatTurn[],
+  db: SupabaseClient | undefined,
+  options: { systemInstruction?: string; maxOutputTokens?: number }
+): Promise<string> {
   const key = await getGeminiKey(userId, db);
   const path = `/models/${MODEL}:generateContent`;
   const url = new URL(`${GEMINI_BASE}${path}`);
@@ -60,8 +70,11 @@ async function geminiFetch(userId: string, prompt: string, db?: SupabaseClient):
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.4, maxOutputTokens: 400 },
+      ...(options.systemInstruction
+        ? { systemInstruction: { parts: [{ text: options.systemInstruction }] } }
+        : {}),
+      contents: contents.map((turn) => ({ role: turn.role, parts: [{ text: turn.text }] })),
+      generationConfig: { temperature: 0.4, maxOutputTokens: options.maxOutputTokens ?? 400 },
     }),
     next: { revalidate: 0 },
   });
@@ -91,5 +104,14 @@ async function geminiFetch(userId: string, prompt: string, db?: SupabaseClient):
 // `db` lets callers without a cookie-based session (webhook ingestion, background triggers)
 // inject an admin client instead of relying on the request-scoped session client.
 export async function generateNarrative(userId: string, prompt: string, db?: SupabaseClient): Promise<string> {
-  return geminiFetch(userId, prompt, db);
+  return geminiGenerate(userId, [{ role: "user", text: prompt }], db, {});
+}
+
+export async function generateChatReply(
+  userId: string,
+  systemInstruction: string,
+  history: ChatTurn[],
+  db?: SupabaseClient
+): Promise<string> {
+  return geminiGenerate(userId, history, db, { systemInstruction, maxOutputTokens: 600 });
 }
