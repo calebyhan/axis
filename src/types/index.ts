@@ -214,6 +214,14 @@ export interface Profile {
   gemini_api_key: string | null;
 }
 
+export interface AccessTokenSummary {
+  id: string;
+  name: string;
+  token_prefix: string;
+  created_at: string;
+  last_used_at: string | null;
+}
+
 export interface DailyCheckin {
   id: string;
   user_id: string;

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { clearGeminiApiKey, saveGeminiApiKey, saveNotificationPreferences, saveProfile, saveWeeklyScheduleDay } from "@/app/(tabs)/settings/actions";
+import { clearGeminiApiKey, createAccessToken, revokeAccessToken, saveGeminiApiKey, saveNotificationPreferences, saveProfile, saveWeeklyScheduleDay } from "@/app/(tabs)/settings/actions";
 import type { GeminiUsageSummary } from "@/lib/gemini/usage";
 import { Select } from "@/components/ui/Select";
 import { MiniHeatmap } from "@/components/heatmap/MiniHeatmap";
@@ -47,7 +47,7 @@ import {
   type PortableRow,
   type PreparedPortableImport,
 } from "@/lib/data-portability";
-import { MUSCLE_GROUPS, type AccentColor, type DayType, type MuscleGroup, type NotificationPreferences, type Profile, type Units, type WeeklyScheduleRow } from "@/types";
+import { MUSCLE_GROUPS, type AccentColor, type AccessTokenSummary, type DayType, type MuscleGroup, type NotificationPreferences, type Profile, type Units, type WeeklyScheduleRow } from "@/types";
 
 const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const DAY_DISPLAY_ORDER = [6, 0, 1, 2, 3, 4, 5];
@@ -66,6 +66,7 @@ interface Props {
   };
   geminiKeySet: boolean;
   geminiUsage: GeminiUsageSummary | null;
+  accessTokens: AccessTokenSummary[];
 }
 
 type NotificationPrefsState = Omit<NotificationPreferences, "user_id">;
@@ -1484,6 +1485,7 @@ export function SettingsClient({
   stravaStatus,
   geminiKeySet,
   geminiUsage,
+  accessTokens,
 }: Props) {
   const supabase = createClient();
   const { refresh, push } = useRouter();
@@ -1495,6 +1497,10 @@ export function SettingsClient({
   const [disconnecting, setDisconnecting] = useState(false);
   const [geminiKeyDraft, setGeminiKeyDraft] = useState("");
   const [geminiKeyStatus, setGeminiKeyStatus] = useState<{ saving: boolean; error: string | null }>({ saving: false, error: null });
+  const [newTokenName, setNewTokenName] = useState("");
+  const [newTokenValue, setNewTokenValue] = useState<string | null>(null);
+  const [tokenStatus, setTokenStatus] = useState<{ creating: boolean; error: string | null }>({ creating: false, error: null });
+  const [revokingTokenId, setRevokingTokenId] = useState<string | null>(null);
   const [cacheStatus, setCacheStatus] = useState<{
     clearing: boolean;
     message: string | null;
@@ -1669,6 +1675,28 @@ export function SettingsClient({
     const { error } = await clearGeminiApiKey();
     setGeminiKeyStatus({ saving: false, error });
     if (!error) refresh();
+  }
+
+  async function handleCreateToken() {
+    if (!newTokenName.trim() || tokenStatus.creating) return;
+    setTokenStatus({ creating: true, error: null });
+    const { token, error } = await createAccessToken(newTokenName.trim());
+    if (error) {
+      setTokenStatus({ creating: false, error });
+      return;
+    }
+    setNewTokenName("");
+    setNewTokenValue(token);
+    setTokenStatus({ creating: false, error: null });
+    refresh();
+  }
+
+  async function handleRevokeToken(tokenId: string) {
+    if (revokingTokenId) return;
+    setRevokingTokenId(tokenId);
+    await revokeAccessToken(tokenId);
+    setRevokingTokenId(null);
+    refresh();
   }
 
   async function persistScheduleRow(dayIndex: number, workoutVal: string | null, cardioVal: string | null) {
@@ -2635,6 +2663,102 @@ export function SettingsClient({
                 >
                   {cacheStatus.clearing ? "Clearing…" : "Clear offline cache"}
                 </button>
+              </div>
+            </Section>
+          </div>
+
+          <div className="order-6 xl:order-7">
+            <Section title="API Access">
+              <div className="card p-4 flex flex-col gap-3">
+                <div className="text-xs text-muted">
+                  Generate a personal access token to fetch your Axis data from other apps or scripts.
+                  Read-only: activities, workouts, body weight, and weekly stats.
+                </div>
+
+                {newTokenValue && (
+                  <div className="flex flex-col gap-2 rounded-lg border border-green-400/30 bg-green-400/5 p-3">
+                    <div className="text-xs text-green-400">
+                      Copy this token now — it won&apos;t be shown again.
+                    </div>
+                    <code className="break-all rounded-md bg-black/30 px-2 py-1.5 text-xs text-white">
+                      {newTokenValue}
+                    </code>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => navigator.clipboard.writeText(newTokenValue)}
+                        className="flex-1 border border-border py-2 rounded-lg text-xs text-muted hover:text-white transition-colors"
+                      >
+                        Copy
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNewTokenValue(null)}
+                        className="flex-1 border border-border py-2 rounded-lg text-xs text-muted hover:text-white transition-colors"
+                      >
+                        Done
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {accessTokens.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    {accessTokens.map((token) => (
+                      <div
+                        key={token.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-sm truncate">{token.name}</div>
+                          <div className="text-xs text-muted truncate">
+                            {token.token_prefix}… · {token.last_used_at ? `used ${new Date(token.last_used_at).toLocaleDateString()}` : "never used"}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRevokeToken(token.id)}
+                          disabled={revokingTokenId === token.id}
+                          className="shrink-0 text-xs text-red-400 border border-red-400/30 rounded-lg px-3 py-2 disabled:opacity-50"
+                        >
+                          {revokingTokenId === token.id ? "Revoking…" : "Revoke"}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-2">
+                  <input
+                    type="text"
+                    value={newTokenName}
+                    onChange={(e) => setNewTokenName(e.target.value)}
+                    placeholder='Token name (e.g. "My phone shortcut")'
+                    className="w-full rounded-lg border border-border bg-white/[0.03] px-3 py-2 text-sm text-white placeholder:text-white/30"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCreateToken}
+                    disabled={tokenStatus.creating || !newTokenName.trim()}
+                    className="w-full border border-border py-3 rounded-lg text-sm text-muted hover:text-white transition-colors disabled:opacity-50"
+                  >
+                    {tokenStatus.creating ? "Generating…" : "Generate token"}
+                  </button>
+                </div>
+                {tokenStatus.error && <div className="text-xs text-red-400">{tokenStatus.error}</div>}
+
+                <div className="h-px bg-border" />
+
+                <div className="text-xs text-muted">
+                  Send it as a bearer token:
+                </div>
+                <code className="break-all rounded-md bg-black/30 px-2 py-1.5 text-xs text-white">
+                  {'curl -H "Authorization: Bearer axis_pat_..." https://<your-domain>/api/v1/activities'}
+                </code>
+                <div className="text-xs text-muted">
+                  Endpoints: /api/v1/activities, /api/v1/activities/{"{id}"}, /api/v1/workouts,
+                  /api/v1/workouts/{"{id}"}, /api/v1/body-weight, /api/v1/stats/weekly
+                </div>
               </div>
             </Section>
           </div>

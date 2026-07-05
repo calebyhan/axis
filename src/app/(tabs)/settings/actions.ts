@@ -6,6 +6,7 @@ import { getUserTimeZone } from "@/lib/queries/profile";
 import { startOfWeekDateKey, zonedDateKey } from "@/lib/time-zone";
 import { normalizeHRZoneMethod, normalizeHRZones, normalizeMaxHeartRate, type HRZone, type HRZoneMethod } from "@/lib/hr-zones";
 import { normalizePaceZones, type PaceZone } from "@/lib/pace-zones";
+import { generateAccessToken } from "@/lib/api-tokens/generate";
 import type { AccentColor, Units } from "@/types";
 
 interface ProfilePayload {
@@ -139,6 +140,42 @@ export async function saveWeeklyScheduleDay(payload: {
   await invalidateCurrentAndFuturePlannedSlots(supabase, user.id);
   revalidatePath("/dashboard");
   revalidatePath("/stats");
+  return { error: null };
+}
+
+export async function createAccessToken(
+  name: string
+): Promise<{ token: string | null; error: string | null }> {
+  const { supabase, user } = await getSession();
+  if (!user) return { token: null, error: "Not authenticated" };
+
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.length > 100) {
+    return { token: null, error: "Please provide a short name for this token." };
+  }
+
+  const { raw, prefix, hash } = generateAccessToken();
+  const { error } = await supabase
+    .from("access_tokens")
+    .insert({ user_id: user.id, name: trimmed, token_prefix: prefix, token_hash: hash });
+
+  if (error) return { token: null, error: error.message };
+  revalidatePath("/settings");
+  return { token: raw, error: null };
+}
+
+export async function revokeAccessToken(tokenId: string): Promise<{ error: string | null }> {
+  const { supabase, user } = await getSession();
+  if (!user) return { error: "Not authenticated" };
+
+  const { error } = await supabase
+    .from("access_tokens")
+    .update({ revoked_at: new Date().toISOString() })
+    .eq("id", tokenId)
+    .eq("user_id", user.id);
+
+  if (error) return { error: error.message };
+  revalidatePath("/settings");
   return { error: null };
 }
 
