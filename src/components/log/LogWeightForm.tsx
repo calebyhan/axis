@@ -1,11 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
+import { CHART_LINE_TOOLTIP_PROPS } from "@/components/stats/chartTheme";
 import { createClient } from "@/lib/supabase/client";
 import { deleteBodyWeight, saveBodyWeight } from "@/app/(tabs)/log/actions";
 import { displayWeightToKg, kgToDisplayWeight, weightUnit } from "@/lib/units";
 import { localDateStr } from "@/lib/planner";
 import type { Units } from "@/types";
+
+const GRAPH_DAYS = 30;
+const STEP = 0.1;
 
 interface FormData {
   value: string;
@@ -13,6 +18,11 @@ interface FormData {
   loaded: boolean;
   hasExisting: boolean;
   date: string | null;
+}
+
+interface RecentEntry {
+  date: string;
+  kg: number;
 }
 
 type WeightMutation = "saved" | "deleted";
@@ -54,9 +64,33 @@ export function LogWeightForm({ onSave, units: propUnits, initialDate }: Props) 
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
-  const [editing, setEditing] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [recent, setRecent] = useState<RecentEntry[]>([]);
+  const [recentVersion, setRecentVersion] = useState(0);
+
+  useEffect(() => {
+    let canceled = false;
+    const supabase = createClient();
+    const since = localDateStr(new Date(Date.now() - GRAPH_DAYS * 24 * 60 * 60 * 1000));
+
+    supabase.auth.getUser().then(async ({ data: { user } }) => {
+      if (!user || canceled) return;
+      const { data } = await supabase
+        .from("daily_checkins")
+        .select("date, body_weight")
+        .eq("user_id", user.id)
+        .gte("date", since)
+        .not("body_weight", "is", null)
+        .order("date", { ascending: true });
+
+      if (canceled || !data) return;
+      setRecent(data.map((row) => ({ date: row.date as string, kg: row.body_weight as number })));
+    });
+
+    return () => {
+      canceled = true;
+    };
+  }, [recentVersion]);
 
   useEffect(() => {
     let canceled = false;
@@ -108,7 +142,6 @@ export function LogWeightForm({ onSave, units: propUnits, initialDate }: Props) 
     };
   }, [propUnits, selectedDate]);
 
-  const step = formData.units === "imperial" ? 0.5 : 0.1;
   const busy = saving || deleting;
   const formLoaded = formData.loaded && formData.date === selectedDate;
 
@@ -116,18 +149,12 @@ export function LogWeightForm({ onSave, units: propUnits, initialDate }: Props) 
     setSelectedDate(date);
     setError("");
     setConfirmingDelete(false);
-    setEditing(false);
   }
 
   function nudge(dir: 1 | -1) {
     const current = parseFloat(formData.value) || 0;
-    const next = Math.max(0, current + dir * step);
+    const next = Math.max(0, current + dir * STEP);
     setFormData((prev) => ({ ...prev, value: next.toFixed(1) }));
-  }
-
-  function handleTapNumber() {
-    setEditing(true);
-    setTimeout(() => inputRef.current?.select(), 0);
   }
 
   async function handleSubmit() {
@@ -150,7 +177,10 @@ export function LogWeightForm({ onSave, units: propUnits, initialDate }: Props) 
 
     setSaving(false);
     if (result.error) setError(result.error);
-    else onSave("saved");
+    else {
+      setRecentVersion((v) => v + 1);
+      onSave("saved");
+    }
   }
 
   async function handleDelete() {
@@ -162,7 +192,10 @@ export function LogWeightForm({ onSave, units: propUnits, initialDate }: Props) 
     setDeleting(false);
 
     if (result.error) setError(result.error);
-    else onSave("deleted");
+    else {
+      setRecentVersion((v) => v + 1);
+      onSave("deleted");
+    }
   }
 
   return (
@@ -179,46 +212,60 @@ export function LogWeightForm({ onSave, units: propUnits, initialDate }: Props) 
         />
       </label>
 
-      <div className="flex flex-col items-center gap-8">
+      <div className="flex flex-col items-center gap-6 min-w-0">
         <p className="text-sm text-white/40">{formatDateLabel(selectedDate)}</p>
 
-        <div className="flex items-center gap-6">
-          <button type="button" aria-label="Decrease body weight" onClick={() => nudge(-1)} disabled={!formLoaded || busy} className="size-12 flex items-center justify-center rounded-full border border-white/10 text-white/55 hover:text-white hover:border-white/20 active:scale-95 transition-all disabled:opacity-50">
+        <div className="flex w-full max-w-xs items-center justify-center gap-3 min-w-0">
+          <button type="button" aria-label="Decrease body weight" onClick={() => nudge(-1)} disabled={!formLoaded || busy} className="shrink-0 size-11 flex items-center justify-center rounded-full border border-white/10 text-white/55 hover:text-white hover:border-white/20 active:scale-95 transition-all disabled:opacity-50">
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-5"><path d="M5 12h14" /></svg>
           </button>
 
-          <div className="flex flex-col items-center">
-            {editing ? (
-              <input
-                aria-label={`Body weight in ${weightUnit(formData.units)}`}
-                ref={inputRef}
-                type="number"
-                step={step}
-                value={formData.value}
-                disabled={busy}
-                onChange={(e) => setFormData((prev) => ({ ...prev, value: e.target.value }))}
-                onBlur={() => {
-                  setEditing(false);
-                  const n = parseFloat(formData.value);
-                  if (!isNaN(n) && n > 0) setFormData((prev) => ({ ...prev, value: n.toFixed(1) }));
-                }}
-                className="w-36 text-center text-5xl font-light tracking-normal bg-transparent border-b border-accent text-white focus:outline-none pb-1 disabled:opacity-50"
-              />
-            ) : (
-              <button type="button" aria-label="Edit body weight" onClick={handleTapNumber} disabled={!formLoaded || busy} className="text-5xl font-light tracking-normal text-white leading-none disabled:opacity-50">
-                {formLoaded ? formData.value : "…"}
-              </button>
-            )}
+          <div className="flex flex-col items-center min-w-0 flex-1">
+            <input
+              aria-label={`Body weight in ${weightUnit(formData.units)}`}
+              type="number"
+              inputMode="decimal"
+              step={STEP}
+              min={0}
+              value={formLoaded ? formData.value : ""}
+              placeholder={formLoaded ? undefined : "…"}
+              disabled={!formLoaded || busy}
+              onChange={(e) => setFormData((prev) => ({ ...prev, value: e.target.value }))}
+              onBlur={() => {
+                const n = parseFloat(formData.value);
+                if (!isNaN(n) && n > 0) setFormData((prev) => ({ ...prev, value: n.toFixed(1) }));
+              }}
+              className="w-full min-w-0 text-center text-4xl sm:text-5xl font-light tracking-normal bg-transparent border-b border-white/15 focus:border-accent text-white focus:outline-none pb-1 disabled:opacity-50 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            />
             <span className="text-base text-white/40 mt-2">{weightUnit(formData.units)}</span>
           </div>
 
-          <button type="button" aria-label="Increase body weight" onClick={() => nudge(1)} disabled={!formLoaded || busy} className="size-12 flex items-center justify-center rounded-full border border-white/10 text-white/55 hover:text-white hover:border-white/20 active:scale-95 transition-all disabled:opacity-50">
+          <button type="button" aria-label="Increase body weight" onClick={() => nudge(1)} disabled={!formLoaded || busy} className="shrink-0 size-11 flex items-center justify-center rounded-full border border-white/10 text-white/55 hover:text-white hover:border-white/20 active:scale-95 transition-all disabled:opacity-50">
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-5"><path d="M12 5v14M5 12h14" /></svg>
           </button>
         </div>
       </div>
 
       {error && <p className="text-red-400 text-xs">{error}</p>}
+
+      {recent.length > 1 && (
+        <div className="min-w-0">
+          <h3 className="text-xs text-muted mb-2">Last {GRAPH_DAYS} days</h3>
+          <div className="h-40 min-w-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart
+                data={recent.map((r) => ({ date: r.date, weight: Number(kgToDisplayWeight(r.kg, formData.units).toFixed(1)) }))}
+                margin={{ top: 4, right: 4, left: 4, bottom: 0 }}
+              >
+                <XAxis dataKey="date" tick={{ fill: "#666", fontSize: 10 }} tickLine={false} axisLine={false} tickFormatter={(d: string) => d.slice(5)} minTickGap={24} />
+                <YAxis tick={{ fill: "#666", fontSize: 10 }} tickLine={false} axisLine={false} domain={["auto", "auto"]} width={36} />
+                <Tooltip {...CHART_LINE_TOOLTIP_PROPS} formatter={(v: number) => [`${v} ${weightUnit(formData.units)}`, "Weight"]} />
+                <Line type="monotone" dataKey="weight" stroke="var(--accent, #3B82F6)" strokeWidth={2} dot={{ r: 2, fill: "var(--accent, #3B82F6)" }} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
 
       <div className="flex flex-col gap-3">
         <button
