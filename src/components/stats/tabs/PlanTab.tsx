@@ -16,15 +16,25 @@ import type { AdherenceWeek } from "@/lib/adherence";
 import { dateKeyToLocalDate } from "@/lib/time-zone";
 import type { HistoricalPlanCalendarData } from "@/lib/queries/stats";
 import type { TimeRange } from "@/lib/stats-ranges";
+import type { TrainingLoadPoint } from "@/lib/training-load";
+import { computeSuggestedWeeklyLoad, type VolumeRecommendation } from "@/lib/volume-recommendation";
 
 interface Props {
   adherence: AdherenceWeek[];
   planCalendarData: HistoricalPlanCalendarData;
   timeRange: TimeRange;
+  trainingLoad: TrainingLoadPoint[];
 }
 
-export default function PlanTab({ adherence, planCalendarData, timeRange }: Props) {
+const BAND_STYLES: Record<VolumeRecommendation["band"], { label: string; badge: string }> = {
+  ramp: { label: "Ramp", badge: "border-green-500/25 bg-green-500/[0.12] text-green-300" },
+  maintain: { label: "Maintain", badge: "border-blue-500/25 bg-blue-500/[0.12] text-blue-300" },
+  deload: { label: "Deload", badge: "border-orange-500/25 bg-orange-500/[0.12] text-orange-300" },
+};
+
+export default function PlanTab({ adherence, planCalendarData, timeRange, trainingLoad }: Props) {
   const latest = adherence[adherence.length - 1] ?? null;
+  const volumeRecommendation = computeSuggestedWeeklyLoad(trainingLoad);
   const todayStr = planCalendarData.todayKey;
   const totals = adherence.reduce(
     (acc, week) => {
@@ -97,6 +107,25 @@ export default function PlanTab({ adherence, planCalendarData, timeRange }: Prop
           </div>
         )}
       </div>
+
+      {volumeRecommendation && (
+        <div className="card p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-medium">Suggested Load This Week</h3>
+            <span className={`rounded-full border px-2.5 py-1 text-xs ${BAND_STYLES[volumeRecommendation.band].badge}`}>
+              {BAND_STYLES[volumeRecommendation.band].label}
+            </span>
+          </div>
+          <div className="text-2xl font-semibold">
+            {volumeRecommendation.suggestedWeeklyTL}
+            <span className="ml-1 text-sm font-normal text-muted">TL</span>
+          </div>
+          <p className="mt-1 text-xs text-white/40">
+            Recent baseline: {volumeRecommendation.baselineWeeklyTL} TL/week
+          </p>
+          <p className="mt-2 text-sm text-white/60">{volumeRecommendation.rationale}</p>
+        </div>
+      )}
 
       {latest && currentWeekDays.length > 0 && (
         <div className="card p-4">

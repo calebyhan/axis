@@ -318,7 +318,7 @@ export function StatsClient({
           <LoadTab trainingLoad={trainingLoad} latestLoad={latestLoad} tsbInfo={tsbInfo} timeRange={timeRange} />
         )}
         {activeTab === "plan" && (
-          <PlanTab adherence={adherence} planCalendarData={planCalendarData} timeRange={timeRange} />
+          <PlanTab adherence={adherence} planCalendarData={planCalendarData} timeRange={timeRange} trainingLoad={trainingLoad} />
         )}
       </div>
 
