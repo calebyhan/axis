@@ -202,14 +202,16 @@ export function LogWeightForm({ onSave, units: propUnits, initialDate }: Props) 
     <div className="flex min-w-0 flex-col gap-7 py-4">
       <label className="flex min-w-0 flex-col gap-2">
         <span className="text-xs text-muted">Date</span>
-        <input
-          type="date"
-          value={selectedDate}
-          max={today}
-          onChange={(event) => handleDateChange(event.target.value)}
-          disabled={busy}
-          className="w-full min-w-0 max-w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-white focus:border-[var(--accent)] focus:outline-none disabled:opacity-50"
-        />
+        <div className="w-full min-w-0 overflow-hidden rounded-xl border border-border bg-surface">
+          <input
+            type="date"
+            value={selectedDate}
+            max={today}
+            onChange={(event) => handleDateChange(event.target.value)}
+            disabled={busy}
+            className="w-full min-w-0 max-w-full appearance-none bg-transparent px-3 py-2 text-sm text-white focus:border-[var(--accent)] focus:outline-none disabled:opacity-50 [-webkit-appearance:none]"
+          />
+        </div>
       </label>
 
       <div className="flex flex-col items-center gap-6 min-w-0">
