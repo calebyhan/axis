@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type Dispatch, type SetStateAction } from "react";
 import Link from "next/link";
 import {
   createConversation,
@@ -8,12 +8,65 @@ import {
   deleteConversation,
   deleteGoal,
   getConversationMessages,
+  getGoals,
   sendCoachMessage,
   updateGoalStatus,
 } from "@/app/(tabs)/coach/actions";
 import type { CoachConversation, CoachMessage, Goal, GoalMetric, GoalStatus } from "@/types";
 
 type Tab = "chat" | "goals";
+
+interface CoachStreamCallbacks {
+  onTextDelta: (delta: string) => void;
+  onDone: (reply: CoachMessage, goalCreated: string | null) => void;
+  onError: (message: string) => void;
+}
+
+// Consumes the newline-delimited JSON stream from /api/coach/stream (src/app/api/coach/stream/route.ts).
+// Throws if the request/stream itself fails so the caller can fall back to the non-streaming
+// sendCoachMessage server action; a well-formed "error" event is reported via onError instead,
+// since that's a normal application-level failure (rate limit, missing key), not a transport one.
+async function streamCoachMessage(conversationId: string, message: string, callbacks: CoachStreamCallbacks): Promise<void> {
+  const res = await fetch("/api/coach/stream", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ conversationId, message }),
+  });
+  if (!res.ok || !res.body) throw new Error(`Streaming request failed (${res.status})`);
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let settled = false;
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      const event = JSON.parse(line) as
+        | { type: "text"; text: string }
+        | { type: "tool_call"; name: string }
+        | { type: "done"; reply: CoachMessage; goalCreated: string | null }
+        | { type: "error"; message: string };
+
+      if (event.type === "text") callbacks.onTextDelta(event.text);
+      else if (event.type === "done") {
+        settled = true;
+        callbacks.onDone(event.reply, event.goalCreated);
+      } else if (event.type === "error") {
+        settled = true;
+        callbacks.onError(event.message);
+      }
+    }
+  }
+
+  if (!settled) throw new Error("Stream ended without a final response");
+}
 
 const GOAL_METRICS: { value: GoalMetric; label: string }[] = [
   { value: "5k_time", label: "5K time" },
@@ -47,6 +100,7 @@ export function CoachClient({
   initialMessages,
 }: Props) {
   const [tab, setTab] = useState<Tab>("chat");
+  const [goals, setGoals] = useState(initialGoals);
 
   if (!geminiKeySet) {
     return (
@@ -89,9 +143,10 @@ export function CoachClient({
           initialConversations={initialConversations}
           initialActiveConversationId={initialActiveConversationId}
           initialMessages={initialMessages}
+          onGoalsChanged={setGoals}
         />
       ) : (
-        <GoalsPanel initialGoals={initialGoals} />
+        <GoalsPanel goals={goals} setGoals={setGoals} />
       )}
     </div>
   );
@@ -101,16 +156,19 @@ function ChatPanel({
   initialConversations,
   initialActiveConversationId,
   initialMessages,
+  onGoalsChanged,
 }: {
   initialConversations: CoachConversation[];
   initialActiveConversationId: string | null;
   initialMessages: CoachMessage[];
+  onGoalsChanged: (goals: Goal[]) => void;
 }) {
   const [conversations, setConversations] = useState(initialConversations);
   const [activeId, setActiveId] = useState(initialActiveConversationId);
   const [messages, setMessages] = useState(initialMessages);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [goalNotice, setGoalNotice] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [loadingMessages, setLoadingMessages] = useState(false);
 
@@ -138,7 +196,7 @@ function ChatPanel({
         return;
       }
       setConversations((prev) => [
-        { id: result.id!, user_id: "", title: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
+        { id: result.id!, user_id: "", title: null, kind: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
         ...prev,
       ]);
       setActiveId(result.id);
@@ -178,7 +236,7 @@ function ChatPanel({
         conversationId = result.id;
         setActiveId(conversationId);
         setConversations((prev) => [
-          { id: conversationId!, user_id: "", title: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
+          { id: conversationId!, user_id: "", title: null, kind: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
           ...prev,
         ]);
       }
@@ -192,6 +250,58 @@ function ChatPanel({
       };
       setMessages((prev) => [...prev, optimisticUser]);
       setDraft("");
+      setGoalNotice(null);
+
+      async function refreshGoalsIfCreated(goalCreated: string | null) {
+        if (!goalCreated) return;
+        setGoalNotice(`Added goal: ${goalCreated}`);
+        const goalsResult = await getGoals();
+        if (!goalsResult.error) onGoalsChanged(goalsResult.goals);
+      }
+
+      function bumpConversation() {
+        setConversations((prev) =>
+          prev
+            .map((c) => (c.id === conversationId ? { ...c, updated_at: new Date().toISOString(), title: c.title ?? text.slice(0, 60) } : c))
+            .sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))
+        );
+      }
+
+      const assistantId = `pending-assistant-${Date.now()}`;
+      let streamedOk = false;
+
+      try {
+        setMessages((prev) => [
+          ...prev,
+          { id: assistantId, conversation_id: conversationId!, role: "assistant", content: "", created_at: new Date().toISOString() },
+        ]);
+        let accumulated = "";
+
+        await streamCoachMessage(conversationId, text, {
+          onTextDelta: (delta) => {
+            accumulated += delta;
+            setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, content: accumulated } : m)));
+          },
+          onDone: (reply, goalCreated) => {
+            streamedOk = true;
+            setMessages((prev) => prev.map((m) => (m.id === assistantId ? reply : m)));
+            bumpConversation();
+            void refreshGoalsIfCreated(goalCreated);
+          },
+          onError: (message) => {
+            streamedOk = true;
+            setMessages((prev) => prev.filter((m) => m.id !== assistantId));
+            setError(message);
+          },
+        });
+
+        if (streamedOk) return;
+      } catch {
+        // Streaming transport failed (network hiccup, older browser, etc.) — fall through to
+        // the non-streaming server action below rather than surfacing an error.
+      }
+
+      setMessages((prev) => prev.filter((m) => m.id !== assistantId));
 
       const result = await sendCoachMessage(conversationId, text);
       if (result.error || !result.reply) {
@@ -199,11 +309,8 @@ function ChatPanel({
         return;
       }
       setMessages((prev) => [...prev, result.reply!]);
-      setConversations((prev) =>
-        prev
-          .map((c) => (c.id === conversationId ? { ...c, updated_at: new Date().toISOString(), title: c.title ?? text.slice(0, 60) } : c))
-          .sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))
-      );
+      bumpConversation();
+      await refreshGoalsIfCreated(result.goalCreated);
     });
   }
 
@@ -267,6 +374,7 @@ function ChatPanel({
           )}
         </div>
 
+        {goalNotice && <p className="text-[11px] text-accent">{goalNotice}</p>}
         {error && <p className="text-[11px] text-red-400">{error}</p>}
 
         <div className="flex gap-2">
@@ -297,8 +405,7 @@ function ChatPanel({
   );
 }
 
-function GoalsPanel({ initialGoals }: { initialGoals: Goal[] }) {
-  const [goals, setGoals] = useState(initialGoals);
+function GoalsPanel({ goals, setGoals }: { goals: Goal[]; setGoals: Dispatch<SetStateAction<Goal[]>> }) {
   const [showForm, setShowForm] = useState(false);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);

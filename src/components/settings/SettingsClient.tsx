@@ -133,6 +133,9 @@ const DEFAULT_NOTIFICATION_PREFS: NotificationPrefsState = {
   weekly_review_enabled: true,
   weekly_review_day: 0,
   weekly_review_time: "18:00",
+  coach_insight_enabled: true,
+  coach_insight_day: 0,
+  coach_insight_time: "18:30",
   timezone: "UTC",
 };
 
@@ -166,6 +169,9 @@ function normalizeNotificationPrefs(preferences: NotificationPreferences | null)
     weekly_review_enabled: preferences.weekly_review_enabled,
     weekly_review_day: preferences.weekly_review_day,
     weekly_review_time: toTimeInput(preferences.weekly_review_time),
+    coach_insight_enabled: preferences.coach_insight_enabled,
+    coach_insight_day: preferences.coach_insight_day,
+    coach_insight_time: toTimeInput(preferences.coach_insight_time),
     timezone: preferences.timezone,
   };
 }
@@ -1748,7 +1754,7 @@ export function SettingsClient({
         .maybeSingle(),
       supabase
         .from("notification_preferences")
-        .select("user_id, enabled, today_plan_enabled, today_plan_time, pending_strava_enabled, plan_nudge_enabled, plan_nudge_time, weekly_review_enabled, weekly_review_day, weekly_review_time, timezone, created_at, updated_at")
+        .select("user_id, enabled, today_plan_enabled, today_plan_time, pending_strava_enabled, plan_nudge_enabled, plan_nudge_time, weekly_review_enabled, weekly_review_day, weekly_review_time, coach_insight_enabled, coach_insight_day, coach_insight_time, timezone, created_at, updated_at")
         .eq("user_id", userId)
         .maybeSingle(),
       supabase
@@ -2442,6 +2448,34 @@ export function SettingsClient({
                         value={notificationPrefs.weekly_review_time}
                         disabled={!notificationPrefs.enabled || !notificationPrefs.weekly_review_enabled || notificationStatus.saving}
                         onChange={(e) => void persistNotificationPatch({ weekly_review_time: e.target.value })}
+                        className="rounded-lg border border-border bg-white/[0.03] px-2 py-1.5 text-xs text-white disabled:opacity-40"
+                      />
+                    </div>
+                  </NotificationToggle>
+
+                  <NotificationToggle
+                    label="Coach check-in"
+                    checked={notificationPrefs.coach_insight_enabled}
+                    disabled={!notificationPrefs.enabled || notificationStatus.saving}
+                    onChange={(checked) => void persistNotificationPatch({ coach_insight_enabled: checked })}
+                  >
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={notificationPrefs.coach_insight_day}
+                        disabled={!notificationPrefs.enabled || !notificationPrefs.coach_insight_enabled || notificationStatus.saving}
+                        onChange={(e) => void persistNotificationPatch({ coach_insight_day: Number(e.target.value) })}
+                        className="rounded-lg border border-border bg-[#0A0A0A] px-2 py-1.5 text-xs text-white disabled:opacity-40"
+                      >
+                        {NOTIFICATION_DAYS.map((day) => (
+                          <option key={day.value} value={day.value}>{day.label}</option>
+                        ))}
+                      </select>
+                      <input
+                        aria-label="Coach check-in notification time"
+                        type="time"
+                        value={notificationPrefs.coach_insight_time}
+                        disabled={!notificationPrefs.enabled || !notificationPrefs.coach_insight_enabled || notificationStatus.saving}
+                        onChange={(e) => void persistNotificationPatch({ coach_insight_time: e.target.value })}
                         className="rounded-lg border border-border bg-white/[0.03] px-2 py-1.5 text-xs text-white disabled:opacity-40"
                       />
                     </div>

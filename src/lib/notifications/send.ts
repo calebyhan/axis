@@ -7,7 +7,8 @@ export type NotificationKind =
   | "today_plan"
   | "pending_strava_link"
   | "plan_nudge"
-  | "weekly_review";
+  | "weekly_review"
+  | "coach_insight";
 
 export interface AxisNotification {
   kind: NotificationKind;
@@ -34,6 +35,7 @@ const KIND_PREF_KEYS: Record<NotificationKind, keyof NotificationPreferences> = 
   pending_strava_link: "pending_strava_enabled",
   plan_nudge: "plan_nudge_enabled",
   weekly_review: "weekly_review_enabled",
+  coach_insight: "coach_insight_enabled",
 };
 
 let webPushConfigured = false;

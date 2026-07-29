@@ -1,7 +1,12 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/server";
 import { activityMatchesPlannedType } from "@/lib/adherence";
 import { sendNotificationToUser, type AxisNotification } from "@/lib/notifications/send";
 import { WORKOUT_REST_DAY_TYPE } from "@/lib/planner";
+import { computeGoalProgress, getActiveGoals, getCoachTrainingHistory } from "@/lib/queries/coach";
+import { buildCoachInsightPrompt } from "@/lib/gemini/prompts/coach-insight";
+import { generateNarrative, GeminiKeyMissingError } from "@/lib/gemini/client";
+import { startOfWeekDateKey } from "@/lib/time-zone";
 import type { Activity, DayType, NotificationPreferences, Units } from "@/types";
 
 type ScheduledSlot = {
@@ -380,6 +385,91 @@ async function buildWeeklyReviewNotification(
   };
 }
 
+const PROACTIVE_CONVERSATION_KIND = "proactive_weekly";
+const MAX_NOTIFICATION_BODY_LENGTH = 140;
+
+// Reuses (or creates) a single conversation marked kind="proactive_weekly" per user, so repeated
+// weekly check-ins accumulate as one ongoing thread the athlete can scroll back through, rather
+// than spawning a new conversation every week.
+async function getOrCreateProactiveConversation(supabase: SupabaseClient, userId: string): Promise<string> {
+  const { data: existing, error: findError } = await supabase
+    .from("coach_conversations")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("kind", PROACTIVE_CONVERSATION_KIND)
+    .maybeSingle();
+  if (findError) console.error("[notifications] proactive conversation lookup failed", findError.message);
+  if (existing) return existing.id;
+
+  const { data, error } = await supabase
+    .from("coach_conversations")
+    .insert({ user_id: userId, kind: PROACTIVE_CONVERSATION_KIND, title: "Weekly check-in" })
+    .select("id")
+    .single();
+  if (error) throw error;
+  return data.id;
+}
+
+// Proactive coach insight: a short unprompted note generated from the same precomputed context
+// the interactive coach chat uses (training history, goal progress), posted into a running
+// "Weekly check-in" conversation and delivered as a push notification. Deliberately does not use
+// getCoachContext/getWeeklySummaryContext — see the comment on buildCoachInsightPrompt for why
+// those aren't safe to call from this admin/cron context.
+async function buildCoachInsightNotification(
+  userId: string,
+  localDate: string,
+  timeZone: string
+): Promise<AxisNotification | null> {
+  const supabase = createAdminClient();
+  const units = await getUserUnits(userId);
+
+  const [goals, history] = await Promise.all([
+    getActiveGoals(supabase, userId),
+    getCoachTrainingHistory(supabase, userId, timeZone, units),
+  ]);
+
+  const hasRecentActivity = history.cardio.some((c) => c.daysAgo <= 6) || history.workouts.some((w) => w.daysAgo <= 6);
+  if (!hasRecentActivity && goals.length === 0) return null;
+
+  const goalProgress = computeGoalProgress(goals, history);
+  const prompt = buildCoachInsightPrompt({ goals, history, goalProgress });
+
+  let text: string;
+  try {
+    text = await generateNarrative(userId, prompt, supabase);
+  } catch (err) {
+    if (!(err instanceof GeminiKeyMissingError)) {
+      console.error("[notifications] coach insight generation failed", String(err));
+    }
+    return null;
+  }
+
+  try {
+    const conversationId = await getOrCreateProactiveConversation(supabase, userId);
+    const { error: insertError } = await supabase
+      .from("coach_messages")
+      .insert({ conversation_id: conversationId, user_id: userId, role: "assistant", content: text });
+    if (insertError) console.error("[notifications] coach insight message insert failed", insertError.message);
+
+    await supabase
+      .from("coach_conversations")
+      .update({ updated_at: new Date().toISOString() })
+      .eq("id", conversationId);
+  } catch (err) {
+    console.error("[notifications] coach insight conversation persist failed", String(err));
+    return null;
+  }
+
+  const weekStart = startOfWeekDateKey(localDate);
+  return {
+    kind: "coach_insight",
+    dedupeKey: weekStart,
+    title: "Coach check-in",
+    body: text.length > MAX_NOTIFICATION_BODY_LENGTH ? `${text.slice(0, MAX_NOTIFICATION_BODY_LENGTH - 1)}…` : text,
+    url: "/coach",
+  };
+}
+
 export async function runScheduledNotifications(now = new Date()) {
   const supabase = createAdminClient();
   const { data: preferences, error } = await supabase
@@ -424,6 +514,15 @@ export async function runScheduledNotifications(now = new Date()) {
       minutesNow >= parseTimeToMinutes(preference.weekly_review_time)
     ) {
       const notification = await buildWeeklyReviewNotification(preference.user_id, local.date, timeZone);
+      if (notification) dueNotifications.push(notification);
+    }
+
+    if (
+      preference.coach_insight_enabled &&
+      local.weekday === preference.coach_insight_day &&
+      minutesNow >= parseTimeToMinutes(preference.coach_insight_time)
+    ) {
+      const notification = await buildCoachInsightNotification(preference.user_id, local.date, timeZone);
       if (notification) dueNotifications.push(notification);
     }
 

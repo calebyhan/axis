@@ -31,6 +31,9 @@ interface NotificationPreferencesPayload {
   weekly_review_enabled?: boolean;
   weekly_review_day?: number;
   weekly_review_time?: string;
+  coach_insight_enabled?: boolean;
+  coach_insight_day?: number;
+  coach_insight_time?: string;
   timezone?: string;
 }
 
@@ -223,7 +226,8 @@ export async function saveNotificationPreferences(
   if (
     !validTime(payload.today_plan_time) ||
     !validTime(payload.plan_nudge_time) ||
-    !validTime(payload.weekly_review_time)
+    !validTime(payload.weekly_review_time) ||
+    !validTime(payload.coach_insight_time)
   ) {
     return { error: "Invalid notification time." };
   }
@@ -233,6 +237,13 @@ export async function saveNotificationPreferences(
     (!Number.isInteger(payload.weekly_review_day) || payload.weekly_review_day < 0 || payload.weekly_review_day > 6)
   ) {
     return { error: "Invalid weekly review day." };
+  }
+
+  if (
+    payload.coach_insight_day !== undefined &&
+    (!Number.isInteger(payload.coach_insight_day) || payload.coach_insight_day < 0 || payload.coach_insight_day > 6)
+  ) {
+    return { error: "Invalid coach check-in day." };
   }
 
   const update: NotificationPreferencesPayload & { user_id: string; updated_at: string } = {

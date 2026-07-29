@@ -2,14 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/supabase/server";
-import { generateChatReply, GeminiAPIError, GeminiKeyMissingError, type ChatTurn } from "@/lib/gemini/client";
-import { getGeminiUsageSummary } from "@/lib/gemini/usage";
-import { getCoachContext } from "@/lib/queries/coach";
-import { buildCoachSystemPrompt } from "@/lib/gemini/prompts/coach";
+import { generateChatReplyWithTools, GeminiAPIError, GeminiKeyMissingError } from "@/lib/gemini/client";
+import {
+  CREATE_GOAL_TOOL,
+  executeCoachTool,
+  finalizeCoachMessage,
+  prepareCoachMessage,
+} from "@/lib/coach/shared";
 import type { CoachMessage, Goal, GoalMetric } from "@/types";
-
-const MAX_MESSAGE_LENGTH = 2000;
-const HISTORY_TURN_LIMIT = 20;
 
 interface GoalPayload {
   title: string;
@@ -40,6 +40,20 @@ export async function createGoal(payload: GoalPayload): Promise<{ error: string 
   if (error) return { error: error.message };
   revalidatePath("/coach");
   return { error: null };
+}
+
+export async function getGoals(): Promise<{ goals: Goal[]; error: string | null }> {
+  const { supabase, user } = await getSession();
+  if (!user) return { goals: [], error: "Not authenticated" };
+
+  const { data, error } = await supabase
+    .from("goals")
+    .select("*")
+    .order("status", { ascending: true })
+    .order("target_date", { ascending: true, nullsFirst: false });
+
+  if (error) return { goals: [], error: error.message };
+  return { goals: (data ?? []) as Goal[], error: null };
 }
 
 export async function updateGoalStatus(
@@ -131,83 +145,34 @@ function describeCoachError(err: unknown): string {
   throw err;
 }
 
+// Non-streaming send path — kept as a fallback for clients that can't consume the streaming
+// route (src/app/api/coach/stream/route.ts), which CoachClient prefers when available. Shares
+// all prep/persistence logic with that route via src/lib/coach/shared.ts.
 export async function sendCoachMessage(
   conversationId: string,
   message: string
-): Promise<{ reply: CoachMessage | null; error: string | null }> {
-  const { supabase, user } = await getSession();
-  if (!user) return { reply: null, error: "Not authenticated" };
-
-  const trimmed = message.trim();
-  if (!trimmed) return { reply: null, error: "Message is empty" };
-  if (trimmed.length > MAX_MESSAGE_LENGTH) {
-    return { reply: null, error: `Message is too long (max ${MAX_MESSAGE_LENGTH} characters).` };
-  }
-
-  const { data: conversation } = await supabase
-    .from("coach_conversations")
-    .select("id")
-    .eq("id", conversationId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-  if (!conversation) return { reply: null, error: "Conversation not found" };
-
-  const usage = await getGeminiUsageSummary(user.id);
-  if (usage.requestsLastMinute >= usage.limits.requestsPerMinute) {
-    return { reply: null, error: "You're sending messages too quickly. Wait a moment and try again." };
-  }
-  if (usage.requestsToday >= usage.limits.requestsPerDay) {
-    return { reply: null, error: "Daily AI request limit reached. Try again tomorrow." };
-  }
-
-  const { error: insertUserError } = await supabase
-    .from("coach_messages")
-    .insert({ conversation_id: conversationId, user_id: user.id, role: "user", content: trimmed });
-  if (insertUserError) return { reply: null, error: insertUserError.message };
-
-  const { data: historyRows, error: historyError } = await supabase
-    .from("coach_messages")
-    .select("role, content, created_at")
-    .eq("conversation_id", conversationId)
-    .order("created_at", { ascending: true });
-  if (historyError) return { reply: null, error: historyError.message };
-
-  const history: ChatTurn[] = (historyRows ?? [])
-    .slice(-HISTORY_TURN_LIMIT)
-    .map((row) => ({ role: row.role === "assistant" ? "model" : "user", text: row.content }));
+): Promise<{ reply: CoachMessage | null; error: string | null; goalCreated: string | null }> {
+  const prepared = await prepareCoachMessage(conversationId, message);
+  if (!prepared.ok) return { reply: null, error: prepared.error, goalCreated: null };
+  const { supabase, userId, trimmed, history, systemPrompt } = prepared;
 
   try {
-    const context = await getCoachContext(supabase, user.id);
-    const systemPrompt = buildCoachSystemPrompt(context);
-    const replyText = await generateChatReply(user.id, systemPrompt, history, supabase);
+    const { text: replyText, toolCalls } = await generateChatReplyWithTools(
+      userId,
+      systemPrompt,
+      history,
+      [CREATE_GOAL_TOOL],
+      (name, args) => executeCoachTool(name, args, userId, supabase),
+      supabase
+    );
+    const createdGoal = toolCalls.find((call) => call.name === "create_goal" && call.response.success);
+    const goalCreated = createdGoal ? String(createdGoal.response.title ?? "") : null;
 
-    const { data: assistantRow, error: insertAssistantError } = await supabase
-      .from("coach_messages")
-      .insert({ conversation_id: conversationId, user_id: user.id, role: "assistant", content: replyText })
-      .select("*")
-      .single();
-    if (insertAssistantError) return { reply: null, error: insertAssistantError.message };
+    const finalized = await finalizeCoachMessage(supabase, conversationId, userId, trimmed, replyText);
+    if ("error" in finalized) return { reply: null, error: finalized.error, goalCreated: null };
 
-    await supabase
-      .from("coach_conversations")
-      .update({ updated_at: new Date().toISOString() })
-      .eq("id", conversationId);
-
-    const { data: conversationRow } = await supabase
-      .from("coach_conversations")
-      .select("title")
-      .eq("id", conversationId)
-      .maybeSingle();
-    if (!conversationRow?.title) {
-      await supabase
-        .from("coach_conversations")
-        .update({ title: trimmed.slice(0, 60) })
-        .eq("id", conversationId);
-    }
-
-    revalidatePath("/coach");
-    return { reply: assistantRow as CoachMessage, error: null };
+    return { reply: finalized.reply, error: null, goalCreated };
   } catch (err) {
-    return { reply: null, error: describeCoachError(err) };
+    return { reply: null, error: describeCoachError(err), goalCreated: null };
   }
 }

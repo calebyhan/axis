@@ -296,6 +296,8 @@ export interface CoachConversation {
   id: string;
   user_id: string;
   title: string | null;
+  /** Non-null marks a system-generated conversation, e.g. "proactive_weekly" for the coach check-in. */
+  kind: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -321,5 +323,8 @@ export interface NotificationPreferences {
   weekly_review_enabled: boolean;
   weekly_review_day: number;
   weekly_review_time: string;
+  coach_insight_enabled: boolean;
+  coach_insight_day: number;
+  coach_insight_time: string;
   timezone: string;
 }
