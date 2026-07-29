@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { getUserAccentColor } from "@/lib/queries/profile";
 import { ServiceWorkerRegistration } from "@/components/pwa/ServiceWorkerRegistration";
+import { OfflineBanner } from "@/components/pwa/OfflineBanner";
 import { TimeZoneSync } from "@/components/TimeZoneSync";
 
 export const metadata: Metadata = {
@@ -40,6 +41,7 @@ export default async function RootLayout({
       <body className="bg-background text-white antialiased">
         <TimeZoneSync />
         <ServiceWorkerRegistration />
+        <OfflineBanner />
         {children}
       </body>
     </html>
