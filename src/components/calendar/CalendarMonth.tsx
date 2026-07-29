@@ -39,8 +39,8 @@ export function CalendarMonth({ year, month, activeDays, badge, today = new Date
       </div>
 
       <div className="grid grid-cols-7 gap-1.5 mb-1.5">
-        {DAY_LABELS.map((l) => (
-          <div key={l} className="text-center text-[10px] text-white/35">
+        {DAY_LABELS.map((l, i) => (
+          <div key={i} className="text-center text-[10px] text-white/35">
             {l}
           </div>
         ))}
