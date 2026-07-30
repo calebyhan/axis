@@ -7,6 +7,8 @@ import { clearDraft, saveDraft } from "@/lib/idb/session-draft";
 import { buildPlannedSlots, localDateStr, toISODayOfWeek } from "@/lib/planner";
 import { formatSessionTimer, getSessionElapsedSeconds, pauseSessionTimer } from "@/lib/session-timer";
 import { useSessionElapsedSeconds } from "@/hooks/useSessionElapsedSeconds";
+import { useLastSameTypeSession } from "@/hooks/useLastSameTypeSession";
+import { muscleFocusMatchScore, MUSCLE_FOCUS_MATCH_THRESHOLD } from "@/lib/last-session";
 import {
   computeStrengthBalance,
   mergeStrengthInputs,
@@ -24,6 +26,7 @@ import { ExerciseSearch } from "./ExerciseSearch";
 import { SetLogger } from "./SetLogger";
 import { RecentStatsPanel } from "./RecentStatsPanel";
 import { LastTimeStrip } from "./LastTimeStrip";
+import { LastSessionCard, LastSessionSheet } from "./LastSessionCard";
 import { SessionSummary } from "./SessionSummary";
 import { MiniHeatmap } from "@/components/heatmap/MiniHeatmap";
 import { BalanceScoreCard } from "@/components/strength/BalanceScoreCard";
@@ -113,11 +116,13 @@ function weeklyRowsToStrengthInputs(rows: WeeklySetRow[]): StrengthBalanceInput[
   return Array.from(groups.values());
 }
 
-function SessionHeader({ session, saving, draftSaveStatus, hasLoggedSets, onCancel, onEnd }: {
+function SessionHeader({ session, saving, draftSaveStatus, hasLoggedSets, lastSessionLabel, onViewLastSession, onCancel, onEnd }: {
   session: SessionState | null;
   saving: boolean;
   draftSaveStatus: DraftSaveStatus;
   hasLoggedSets: boolean;
+  lastSessionLabel: string | null;
+  onViewLastSession: (() => void) | null;
   onCancel: () => void;
   onEnd: () => void;
 }) {
@@ -153,6 +158,21 @@ function SessionHeader({ session, saving, draftSaveStatus, hasLoggedSets, onCanc
           </p>
         )}
       </div>
+      {onViewLastSession && (
+        <button
+          type="button"
+          onClick={onViewLastSession}
+          aria-label={lastSessionLabel ? `View ${lastSessionLabel.toLowerCase()}` : "View previous session"}
+          title={lastSessionLabel ?? "Previous session"}
+          className="shrink-0 size-9 flex items-center justify-center rounded-full border border-white/10 text-white/55 hover:text-white hover:border-white/20 transition-colors"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="size-4">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 3v5h5" />
+            <path d="M12 8v4l3 2" />
+          </svg>
+        </button>
+      )}
       {hasLoggedSets && (
         <button type="button" onClick={onEnd} disabled={saving} className="shrink-0 px-4 py-1.5 rounded-full bg-accent text-white text-sm font-medium disabled:opacity-50 transition-opacity">
           {saving ? "Saving..." : "End"}
@@ -272,7 +292,7 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
   const { session, isActive, hasDraft, autosaveFailed, draftSaveStatus, startSession, resumeDraft, discardDraft, addExercise, addSet, updateSet, deleteSet, endSession, cancelSession } = useSession();
 
   const [loadedData, setLoadedData] = useState<LoadedData>({ exercises: [], allDayTypes: [] });
-  const [uiState, setUiState] = useState<NavState & { showRecentStats: boolean }>({ step: "exercise_search", activeExerciseId: null, showRecentStats: false });
+  const [uiState, setUiState] = useState<NavState & { showRecentStats: boolean; showLastSession: boolean }>({ step: "exercise_search", activeExerciseId: null, showRecentStats: false, showLastSession: false });
   const [saveState, setSaveState] = useState<SaveState>({ saving: false, error: null, finalSession: null });
   const [userSetup, setUserSetup] = useState<UserSetup>({ units: initialUnits ?? "imperial", todayMuscles: undefined, todayDayType: undefined });
   const [suggestedSets, setSuggestedSets] = useState<Record<string, SessionSet | undefined>>({});
@@ -281,7 +301,7 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
   const [closePromptOpen, setClosePromptOpen] = useState(false);
 
   const { exercises, allDayTypes } = loadedData;
-  const { step, activeExerciseId, showRecentStats } = uiState;
+  const { step, activeExerciseId, showRecentStats, showLastSession } = uiState;
   const { saving, error: saveError, finalSession } = saveState;
   const { units, todayMuscles, todayDayType } = userSetup;
 
@@ -335,6 +355,19 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
     }
     return c;
   }, [session]);
+
+  // A resumed draft carries its own day type, which may predate today's schedule.
+  const recallDayType = session ? session.dayType : todayDayType;
+  const { summary: lastSession } = useLastSameTypeSession(recallDayType);
+  const loggedExerciseIds = useMemo(
+    () => new Set((session?.exercises ?? []).filter((ex) => ex.sets.length > 0).map((ex) => ex.exerciseId)),
+    [session]
+  );
+  const matchedDayTypeName = lastSession?.dayTypeId
+    ? allDayTypes.find((dayType) => dayType.id === lastSession.dayTypeId)?.name ?? null
+    : null;
+  // Inline in the empty state, then reachable from the header once logging starts.
+  const showLastSessionInline = Boolean(lastSession) && !hasLoggedSets && step === "exercise_search";
 
   useEffect(() => {
     const supabase = createClient();
@@ -413,7 +446,12 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
   }, [todayDayType]);
 
   function handleExerciseSelect(ex: Exercise) {
-    setUiState((prev) => ({ ...prev, step: "logging", activeExerciseId: ex.id, showRecentStats: true }));
+    setUiState((prev) => ({ ...prev, step: "logging", activeExerciseId: ex.id, showRecentStats: true, showLastSession: false }));
+  }
+
+  function handleSelectExerciseById(exerciseId: string) {
+    const exercise = exercises.find((ex) => ex.id === exerciseId);
+    if (exercise) handleExerciseSelect(exercise);
   }
 
   function handleAcceptSuggestion(set: SessionSet) {
@@ -451,13 +489,10 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
     let best: DayType | null = null;
     let bestScore = 0;
     for (const dt of allDayTypes) {
-      const focus = dt.muscle_focus;
-      if (!focus || focus.length === 0) continue;
-      const overlap = focus.filter((m) => worked.has(m)).length;
-      const score = overlap / focus.length;
+      const score = muscleFocusMatchScore(dt.muscle_focus, worked);
       if (score > bestScore) { bestScore = score; best = dt; }
     }
-    return bestScore >= 0.3 ? best : scheduled;
+    return bestScore >= MUSCLE_FOCUS_MATCH_THRESHOLD ? best : scheduled;
   }
 
   async function handleEndSession() {
@@ -534,7 +569,18 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
   return (
     <dialog open aria-labelledby="workout-session-title" className="fixed inset-0 z-50 m-0 p-0 border-0 max-w-none max-h-none w-full h-full flex flex-col bg-background lg:bg-black/60 lg:items-center lg:justify-center lg:p-6">
     <div className="flex flex-col w-full h-full lg:h-auto lg:max-h-[90vh] lg:w-full lg:max-w-2xl lg:rounded-3xl lg:bg-[#0A0A0A] lg:border lg:border-[#1F1F1F] lg:overflow-hidden">
-      <SessionHeader session={session} saving={saving} draftSaveStatus={draftSaveStatus} hasLoggedSets={hasLoggedSets} onCancel={handleCancelRequest} onEnd={handleEndSession} />
+      <SessionHeader
+        session={session}
+        saving={saving}
+        draftSaveStatus={draftSaveStatus}
+        hasLoggedSets={hasLoggedSets}
+        lastSessionLabel={recallDayType?.name ? `Last ${recallDayType.name}` : "Previous session"}
+        onViewLastSession={lastSession && !showLastSessionInline
+          ? () => setUiState((prev) => ({ ...prev, showLastSession: true }))
+          : null}
+        onCancel={handleCancelRequest}
+        onEnd={handleEndSession}
+      />
 
       {autosaveFailed && <div className="px-4 py-2 bg-yellow-900/30 border-b border-yellow-700/40 text-xs text-yellow-400">Auto-save failed - tap End to save your workout manually.</div>}
       {saveError && <div className="px-4 py-2 bg-red-900/30 border-b border-red-700/40 text-xs text-red-400">{saveError}</div>}
@@ -594,6 +640,17 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
 
         {hasLoggedSets && <StrengthGuidance balance={weeklyBalance} projectedSessionCount={projectedPlan.sessionCount} />}
 
+        {showLastSessionInline && lastSession && (
+          <LastSessionCard
+            summary={lastSession}
+            dayTypeName={recallDayType?.name ?? null}
+            matchedDayTypeName={matchedDayTypeName}
+            units={units}
+            loggedExerciseIds={loggedExerciseIds}
+            onSelectExercise={handleSelectExerciseById}
+          />
+        )}
+
         {step === "exercise_search" && (
           <div>
             <p className="text-xs text-muted mb-2 uppercase tracking-wide">Choose exercise</p>
@@ -618,6 +675,17 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
           units={units}
           onAcceptSuggestion={handleAcceptSuggestion}
           onDismiss={() => setUiState((prev) => ({ ...prev, showRecentStats: false }))}
+        />
+      )}
+      {showLastSession && lastSession && (
+        <LastSessionSheet
+          summary={lastSession}
+          dayTypeName={recallDayType?.name ?? null}
+          matchedDayTypeName={matchedDayTypeName}
+          units={units}
+          loggedExerciseIds={loggedExerciseIds}
+          onSelectExercise={handleSelectExerciseById}
+          onDismiss={() => setUiState((prev) => ({ ...prev, showLastSession: false }))}
         />
       )}
       {closePromptOpen && (
