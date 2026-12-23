@@ -57,6 +57,7 @@ function activity(overrides: Partial<Activity>): Activity {
     elapsed_time: null,
     max_speed: null,
     average_temp: null,
+    laps: null,
     ...overrides,
   };
 }
