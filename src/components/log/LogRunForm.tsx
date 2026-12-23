@@ -8,7 +8,7 @@ import { distanceUnit } from "@/lib/units";
 import type { Units } from "@/types";
 
 const schema = z.object({
-  distance: z.number().positive("Distance must be positive"),
+  distance: z.number("Enter a distance").positive("Distance must be positive"),
   hours: z.number().min(0),
   minutes: z.number().min(0).max(59),
   effort: z.number().min(1).max(5),
@@ -45,7 +45,7 @@ export function LogRunForm({ onSave, units = "metric" }: { onSave: () => void; u
     });
 
     if (!parsed.success) {
-      setError(parsed.error.errors[0].message);
+      setError(parsed.error.issues[0].message);
       return;
     }
 
