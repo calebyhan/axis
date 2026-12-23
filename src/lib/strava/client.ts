@@ -72,7 +72,3 @@ export async function getStreams(
 export async function getAthleteZones(userId: string) {
   return stravaFetch(userId, "/athlete/zones");
 }
-
-async function getAthleteStats(userId: string, athleteId: number) {
-  return stravaFetch(userId, `/athletes/${athleteId}/stats`);
-}

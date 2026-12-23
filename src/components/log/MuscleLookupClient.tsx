@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { MuscleHeatmap } from "@/components/heatmap/MuscleHeatmap";
 import { computeE1RM } from "@/lib/e1rm";
 import { muscleTagLabel } from "@/lib/muscle-tags";
@@ -410,8 +410,7 @@ export function MuscleLookupClient() {
   const [historyRows, setHistoryRows] = useState<HistoryRow[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
-  const userIdRef = useRef<string | null>(null);
-  const [authResolved, setAuthResolved] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -439,8 +438,7 @@ export function MuscleLookupClient() {
       setSelectedExerciseId((current) => current ?? nextExercises[0]?.id ?? null);
 
       const user = authRes.data.user;
-      userIdRef.current = user?.id ?? null;
-      setAuthResolved(true);
+      setUserId(user?.id ?? null);
 
       if (user) {
         const profileRes = await supabase.from("profiles").select("units").eq("id", user.id).single();
@@ -464,7 +462,7 @@ export function MuscleLookupClient() {
     const supabase = createClient();
 
     async function loadLoggedExercises() {
-      if (!authResolved || !userIdRef.current) {
+      if (!userId) {
         setLoggedExerciseIds(new Set());
         setHistoryFilterError(null);
         return;
@@ -481,7 +479,7 @@ export function MuscleLookupClient() {
           .from("session_sets")
           .select("exercise_id, created_at, activities!inner(type, user_id)")
           .eq("activities.type", "workout")
-          .eq("activities.user_id", userIdRef.current)
+          .eq("activities.user_id", userId)
           .order("created_at", { ascending: false })
           .range(from, from + pageSize - 1);
 
@@ -509,7 +507,7 @@ export function MuscleLookupClient() {
     return () => {
       cancelled = true;
     };
-  }, [authResolved]);
+  }, [userId]);
 
   const selectedExercise = useMemo(
     () => exercises.find((exercise) => exercise.id === selectedExerciseId) ?? null,
@@ -521,7 +519,7 @@ export function MuscleLookupClient() {
     const supabase = createClient();
 
     async function loadHistory() {
-      if (!selectedExerciseId || !authResolved || !userIdRef.current) {
+      if (!selectedExerciseId || !userId) {
         setHistoryRows([]);
         setLoadingHistory(false);
         return;
@@ -535,7 +533,7 @@ export function MuscleLookupClient() {
         .select("id, activity_id, set_number, reps, weight, rpe, created_at, activities!inner(id, start_time, type, user_id)")
         .eq("exercise_id", selectedExerciseId)
         .eq("activities.type", "workout")
-        .eq("activities.user_id", userIdRef.current)
+        .eq("activities.user_id", userId)
         .order("created_at", { ascending: false })
         .limit(80);
 
@@ -556,9 +554,7 @@ export function MuscleLookupClient() {
     return () => {
       cancelled = true;
     };
-  }, [selectedExerciseId, authResolved]);
-
-  const canShowHistory = authResolved && !!userIdRef.current;
+  }, [selectedExerciseId, userId]);
 
   const visibleExercises = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -717,7 +713,7 @@ export function MuscleLookupClient() {
           )}
           <HistoryPanel
             selectedExercise={selectedExercise}
-            sessions={canShowHistory ? historySessions : []}
+            sessions={userId ? historySessions : []}
             loading={loadingHistory}
             units={units}
           />

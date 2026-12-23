@@ -60,7 +60,6 @@ Other Strava sport types are not inserted as feed cardio activities. If an unsup
 | `getActivity` | `GET /activities/{id}` | Manual import and webhook processing |
 | `getStreams` | `GET /activities/{id}/streams` | Activity detail stream charts |
 | `getAthleteZones` | `GET /athlete/zones` | HR zone overlays |
-| `getAthleteStats` | `GET /athletes/{id}/stats` | Available helper; not currently surfaced in UI |
 
 ---
 

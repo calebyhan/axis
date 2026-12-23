@@ -1,6 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
 import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
-import { computeE1RM } from "@/lib/e1rm";
 import type { CalendarActivity, CalendarDatePlan } from "@/lib/calendar";
 import { getUserTimeZone } from "@/lib/queries/profile";
 import { getPlannedSlotSnapshotsInRange, getVisibleStart, snapshotsToDatePlans } from "@/lib/queries/adherence";
@@ -281,47 +280,6 @@ export async function getBodyWeightStats(range: TimeRange) {
     return bounds.startDateKey ? query.gte("date", bounds.startDateKey) : query;
   });
   if (error) console.error("[query] getBodyWeightStats failed", error.message);
-  return data ?? [];
-}
-
-async function getE1RMHistory(exerciseId: string, range: TimeRange) {
-  const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
-  const bounds = getStatsRangeBounds(range, timeZone);
-
-  let query = supabase
-    .from("session_sets")
-    .select("reps, weight, activities!inner(start_time)")
-    .eq("exercise_id", exerciseId)
-    .lt("activities.start_time", bounds.endExclusiveInstant)
-    .order("activities.start_time");
-
-  if (bounds.startInstant) query = query.gte("activities.start_time", bounds.startInstant);
-
-  const { data, error } = await query;
-  if (error) console.error("[query] getE1RMHistory failed", error.message);
-  if (!data) return [];
-
-  const sessions = new Map<string, number>();
-  for (const s of data) {
-    const actRaw = s.activities as unknown;
-    const act = (Array.isArray(actRaw) ? actRaw[0] : actRaw) as { start_time: string };
-    const day = zonedDateKey(act.start_time, timeZone);
-    const e1rm = computeE1RM(s.weight, s.reps);
-    sessions.set(day, Math.max(sessions.get(day) ?? 0, e1rm));
-  }
-
-  return Array.from(sessions.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, e1rm]) => ({ date, e1rm: Math.round(e1rm * 10) / 10 }));
-}
-
-async function getExercisesForDropdown() {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("exercises")
-    .select("id, name")
-    .order("name");
-  if (error) console.error("[query] getExercisesForDropdown failed", error.message);
   return data ?? [];
 }
 
