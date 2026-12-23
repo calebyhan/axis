@@ -114,7 +114,10 @@ export interface SessionState {
   startTime: Date;
   timerStartedAt: Date | null;
   elapsedSeconds: number;
+  /** Scheduled type when the session started. */
   dayType: DayType | null;
+  /** Type picked for this session only; never written back to the schedule. Absent in older drafts. */
+  dayTypeOverride?: DayType | null;
   exercises: SessionExercise[];
 }
 

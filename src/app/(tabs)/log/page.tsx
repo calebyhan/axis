@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatRelativeCalendarDate } from "@/lib/dates";
 import { getTodayPlannedSlots, localDateStr, toISODayOfWeek, type PlannedSlot } from "@/lib/planner";
+import { effectiveSessionDayType } from "@/lib/session-day-type";
 import { formatSessionTimer } from "@/lib/session-timer";
 import { distanceUnit, formatDistance, formatWeight, weightUnit } from "@/lib/units";
 import { useSession } from "@/context/SessionContext";
@@ -198,7 +199,7 @@ function ResumeDraftCard({
   const loggedExercises = session.exercises.filter((exercise) => exercise.sets.length > 0);
   const latestExercise = loggedExercises[loggedExercises.length - 1]?.name ?? "No sets logged yet";
   const detail = [
-    session.dayType?.name ?? "Workout",
+    effectiveSessionDayType(session)?.name ?? "Workout",
     `${counts.exercises} exercise${counts.exercises === 1 ? "" : "s"}`,
     formatRelativeDate(session.startTime),
   ].join(" · ");

@@ -8,7 +8,7 @@ import { buildPlannedSlots, localDateStr, toISODayOfWeek } from "@/lib/planner";
 import { formatSessionTimer, getSessionElapsedSeconds, pauseSessionTimer } from "@/lib/session-timer";
 import { useSessionElapsedSeconds } from "@/hooks/useSessionElapsedSeconds";
 import { useLastSameTypeSession } from "@/hooks/useLastSameTypeSession";
-import { muscleFocusMatchScore, MUSCLE_FOCUS_MATCH_THRESHOLD } from "@/lib/last-session";
+import { effectiveSessionDayType, resolveSavedDayType } from "@/lib/session-day-type";
 import {
   computeStrengthBalance,
   mergeStrengthInputs,
@@ -30,6 +30,7 @@ import { LastSessionCard, LastSessionSheet } from "./LastSessionCard";
 import { SessionSummary } from "./SessionSummary";
 import { MiniHeatmap } from "@/components/heatmap/MiniHeatmap";
 import { BalanceScoreCard } from "@/components/strength/BalanceScoreCard";
+import { Select } from "@/components/ui/Select";
 
 type Step = "exercise_search" | "logging";
 
@@ -42,7 +43,7 @@ interface Props {
 interface LoadedData { exercises: Exercise[]; allDayTypes: DayType[] }
 interface NavState { step: Step; activeExerciseId: string | null }
 interface SaveState { saving: boolean; error: string | null; finalSession: SessionState | null }
-interface UserSetup { units: Units; todayMuscles: MuscleGroup[] | undefined; todayDayType: DayType | null | undefined }
+interface UserSetup { units: Units; todayDayType: DayType | null | undefined }
 interface ProjectedPlanState { inputs: StrengthBalanceInput[]; sessionCount: number }
 interface ExerciseRelation {
   name: string | null;
@@ -182,6 +183,27 @@ function SessionHeader({ session, saving, draftSaveStatus, hasLoggedSets, lastSe
   );
 }
 
+function SessionTypePicker({ session, dayTypes, onChange }: {
+  session: SessionState;
+  dayTypes: DayType[];
+  onChange: (dayType: DayType | null) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <p className="shrink-0 text-xs text-muted uppercase tracking-wide">Workout type</p>
+      <div className="min-w-0 w-48">
+        <Select
+          value={session.dayTypeOverride?.id ?? ""}
+          options={dayTypes.map((dayType) => ({ value: dayType.id, label: dayType.name }))}
+          placeholder={session.dayType ? `${session.dayType.name} (scheduled)` : "Auto-detect"}
+          ariaLabel="Workout type for this session"
+          onChange={(id) => onChange(dayTypes.find((dayType) => dayType.id === id) ?? null)}
+        />
+      </div>
+    </div>
+  );
+}
+
 function CloseSessionPrompt({ session, exerciseName, onBackToLog, onDiscard, onReturn }: {
   session: SessionState | null;
   exerciseName: string | null;
@@ -289,12 +311,12 @@ function StrengthGuidance({ balance, projectedSessionCount }: { balance: Strengt
 }
 
 export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
-  const { session, isActive, hasDraft, autosaveFailed, draftSaveStatus, startSession, resumeDraft, discardDraft, addExercise, addSet, updateSet, deleteSet, endSession, cancelSession } = useSession();
+  const { session, isActive, hasDraft, autosaveFailed, draftSaveStatus, startSession, setDayTypeOverride, resumeDraft, discardDraft, addExercise, addSet, updateSet, deleteSet, endSession, cancelSession } = useSession();
 
   const [loadedData, setLoadedData] = useState<LoadedData>({ exercises: [], allDayTypes: [] });
   const [uiState, setUiState] = useState<NavState & { showRecentStats: boolean; showLastSession: boolean }>({ step: "exercise_search", activeExerciseId: null, showRecentStats: false, showLastSession: false });
   const [saveState, setSaveState] = useState<SaveState>({ saving: false, error: null, finalSession: null });
-  const [userSetup, setUserSetup] = useState<UserSetup>({ units: initialUnits ?? "imperial", todayMuscles: undefined, todayDayType: undefined });
+  const [userSetup, setUserSetup] = useState<UserSetup>({ units: initialUnits ?? "imperial", todayDayType: undefined });
   const [suggestedSets, setSuggestedSets] = useState<Record<string, SessionSet | undefined>>({});
   const [weeklyStrengthInputs, setWeeklyStrengthInputs] = useState<StrengthBalanceInput[]>([]);
   const [projectedPlan, setProjectedPlan] = useState<ProjectedPlanState>({ inputs: [], sessionCount: 0 });
@@ -303,7 +325,7 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
   const { exercises, allDayTypes } = loadedData;
   const { step, activeExerciseId, showRecentStats, showLastSession } = uiState;
   const { saving, error: saveError, finalSession } = saveState;
-  const { units, todayMuscles, todayDayType } = userSetup;
+  const { units, todayDayType } = userSetup;
 
   const activeExerciseRecord = activeExerciseId ? exercises.find((e) => e.id === activeExerciseId) ?? null : null;
   const sessionExercise = session?.exercises.find((e) => e.exerciseId === activeExerciseId) ?? null;
@@ -345,7 +367,13 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
     }
     return Array.from(seen);
   }, [weeklyBalance.nudges]);
-  const searchDefaultMuscles = hasLoggedSets && guidanceMuscles.length > 0 ? guidanceMuscles : todayMuscles;
+  // A resumed draft carries its own day type, which may predate today's schedule.
+  const recallDayType = session ? effectiveSessionDayType(session) : todayDayType;
+  const searchDefaultMuscles = hasLoggedSets && guidanceMuscles.length > 0
+    ? guidanceMuscles
+    : recallDayType?.muscle_focus ?? undefined;
+  // Remount on type change so muscle chips toggled for the old type don't keep filtering.
+  const exerciseSearchKey = recallDayType?.id ?? "untyped";
 
   const coverage = useMemo((): Partial<Record<MuscleGroup, number>> => {
     if (!session) return {};
@@ -356,8 +384,6 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
     return c;
   }, [session]);
 
-  // A resumed draft carries its own day type, which may predate today's schedule.
-  const recallDayType = session ? session.dayType : todayDayType;
   const { summary: lastSession } = useLastSameTypeSession(recallDayType);
   const loggedExerciseIds = useMemo(
     () => new Set((session?.exercises ?? []).filter((ex) => ex.sets.length > 0).map((ex) => ex.exerciseId)),
@@ -426,7 +452,6 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
       });
       setUserSetup({
         units: initialUnits ?? ((profileRes?.data?.units ?? "imperial") as Units),
-        todayMuscles: dt?.muscle_focus && dt.muscle_focus.length > 0 ? dt.muscle_focus : undefined,
         todayDayType: dt ?? null,
       });
       setWeeklyStrengthInputs(weeklyRowsToStrengthInputs((weeklySetsRes.data ?? []) as WeeklySetRow[]));
@@ -444,6 +469,13 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
     if (!isActive && !hasDraft) startSession(todayDayType);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [todayDayType]);
+
+  function handleDiscardDraft() {
+    discardDraft();
+    // The effect above only fires when today's type loads, which it skipped while the draft
+    // was pending. If the type is still loading, that effect starts the session instead.
+    if (todayDayType !== undefined) startSession(todayDayType);
+  }
 
   function handleExerciseSelect(ex: Exercise) {
     setUiState((prev) => ({ ...prev, step: "logging", activeExerciseId: ex.id, showRecentStats: true, showLastSession: false }));
@@ -483,18 +515,6 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
     });
   }
 
-  function inferDayType(workedMuscles: MuscleGroup[], scheduled: DayType | null): DayType | null {
-    if (allDayTypes.length === 0) return scheduled;
-    const worked = new Set(workedMuscles);
-    let best: DayType | null = null;
-    let bestScore = 0;
-    for (const dt of allDayTypes) {
-      const score = muscleFocusMatchScore(dt.muscle_focus, worked);
-      if (score > bestScore) { bestScore = score; best = dt; }
-    }
-    return bestScore >= MUSCLE_FOCUS_MATCH_THRESHOLD ? best : scheduled;
-  }
-
   async function handleEndSession() {
     if (!session || saving) return;
     setSaveState((prev) => ({ ...prev, saving: true, error: null }));
@@ -503,7 +523,7 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
     const key = captured.startTime.toISOString();
     const loggedExercises = captured.exercises.filter((ex) => ex.sets.length > 0);
     const workedMuscles = loggedExercises.flatMap((ex) => ex.primaryMuscles);
-    const inferredDayType = inferDayType(workedMuscles, captured.dayType ?? null);
+    const savedDayType = resolveSavedDayType(captured, workedMuscles, allDayTypes);
 
     const sets = loggedExercises.flatMap((ex) =>
       ex.sets.map((s, setIdx) => ({
@@ -518,7 +538,7 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
     const result = await saveWorkoutSession({
       start_time: captured.startTime.toISOString(),
       duration: getSessionElapsedSeconds(captured),
-      day_type_id: inferredDayType?.id ?? null,
+      day_type_id: savedDayType?.id ?? null,
       sets,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
@@ -584,9 +604,13 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
 
       {autosaveFailed && <div className="px-4 py-2 bg-yellow-900/30 border-b border-yellow-700/40 text-xs text-yellow-400">Auto-save failed - tap End to save your workout manually.</div>}
       {saveError && <div className="px-4 py-2 bg-red-900/30 border-b border-red-700/40 text-xs text-red-400">{saveError}</div>}
-      {hasDraft && <DraftPrompt onResume={resumeDraft} onDiscard={discardDraft} />}
+      {hasDraft && <DraftPrompt onResume={resumeDraft} onDiscard={handleDiscardDraft} />}
 
       <div className="flex-1 overflow-y-auto p-4 pb-nav flex flex-col gap-6">
+        {session && allDayTypes.length > 0 && (
+          <SessionTypePicker session={session} dayTypes={allDayTypes} onChange={setDayTypeOverride} />
+        )}
+
         {step === "logging" && activeExercise && session && (
           <div className="card p-4 flex flex-col gap-3">
             {activeExerciseRecord && (
@@ -654,14 +678,14 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
         {step === "exercise_search" && (
           <div>
             <p className="text-xs text-muted mb-2 uppercase tracking-wide">Choose exercise</p>
-            <ExerciseSearch exercises={exercises} onSelect={handleExerciseSelect} defaultMuscles={searchDefaultMuscles} scoredOrder={exerciseGuidanceOrder} />
+            <ExerciseSearch key={exerciseSearchKey} exercises={exercises} onSelect={handleExerciseSelect} defaultMuscles={searchDefaultMuscles} scoredOrder={exerciseGuidanceOrder} />
           </div>
         )}
 
         {step === "logging" && (
           <div>
             <p className="text-xs text-muted mb-2 uppercase tracking-wide">Add another exercise</p>
-            <ExerciseSearch exercises={exercises} onSelect={handleExerciseSelect} defaultMuscles={searchDefaultMuscles} scoredOrder={exerciseGuidanceOrder} collapseUntilTyped />
+            <ExerciseSearch key={exerciseSearchKey} exercises={exercises} onSelect={handleExerciseSelect} defaultMuscles={searchDefaultMuscles} scoredOrder={exerciseGuidanceOrder} collapseUntilTyped />
           </div>
         )}
 

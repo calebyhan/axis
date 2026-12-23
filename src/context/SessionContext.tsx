@@ -23,6 +23,7 @@ interface SessionContextValue {
   autosaveFailed: boolean;
   draftSaveStatus: DraftSaveStatus;
   startSession: (dayType: DayType | null) => void;
+  setDayTypeOverride: (dayType: DayType | null) => void;
   resumeDraft: () => void;
   discardDraft: () => void;
   addExercise: (exercise: Omit<SessionExercise, "sets">) => void;
@@ -131,6 +132,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     autosaveFailCount.current = 0;
     setAutosaveFailed(false);
     setDraftSaveStatus("idle");
+  }, []);
+
+  const setDayTypeOverride = useCallback((dayType: DayType | null) => {
+    setSession((prev) => (prev ? { ...prev, dayTypeOverride: dayType } : prev));
   }, []);
 
   const resumeDraft = useCallback(() => {
@@ -247,6 +252,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         autosaveFailed,
         draftSaveStatus,
         startSession,
+        setDayTypeOverride,
         resumeDraft,
         discardDraft,
         addExercise,

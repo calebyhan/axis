@@ -11,8 +11,10 @@ Open Log -> Start Workout Session
         ↓
 Session starts with today's effective workout day type, if one exists
         ↓
+Optionally pick a different workout type for this session only
+        ↓
 Choose exercise
-  -> Search/filter with Fuse.js and scheduled muscle chips
+  -> Search/filter with Fuse.js and the session type's muscle chips
   -> Recent Stats bottom sheet opens when history exists
         ↓
 Log sets
@@ -24,7 +26,7 @@ Log sets
 Add more exercises or return to existing logged exercises
         ↓
 Tap End
-  -> infer best strength day type from worked muscles
+  -> use the picked workout type, else infer it from worked muscles
   -> call `save_workout_session` RPC
   -> clear matching IndexedDB draft
   -> show session summary
@@ -43,7 +45,8 @@ type SessionState = {
   startTime: Date
   timerStartedAt: Date | null
   elapsedSeconds: number
-  dayType: DayType | null
+  dayType: DayType | null // scheduled type at session start
+  dayTypeOverride?: DayType | null // picked for this session only
   exercises: Array<{
     exerciseId: string
     name: string
@@ -92,7 +95,9 @@ public.save_workout_session(
 
 The RPC repeats critical validation and inserts the `activities` row plus all `session_sets` in one database function call.
 
-Day type inference uses worked primary muscles:
+A workout type picked in the session is saved as-is. It never writes to `weekly_schedule` or `schedule_overrides`; the saved workout can still satisfy a matching planned slot elsewhere in the week, which adherence reports as swapped.
+
+Without a pick, day type inference uses worked primary muscles:
 
 - Compare worked muscles with strength day-type `muscle_focus`.
 - Pick the best overlap.
