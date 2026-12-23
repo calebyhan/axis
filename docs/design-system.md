@@ -99,6 +99,7 @@ These optional tags live in `exercises.muscle_tags` and provide detail inside th
 - `ui/Segmented`: pick exactly one of a few options.
 - `ui/Sheet`: full screen on mobile, a centered panel on desktop. Layers inside it use `absolute`, not `fixed`.
 - `ui/Select`: longer option lists.
+- `ui/MessageScreen`: a full page with only a message and a way forward. `ui/ErrorScreen` builds on it for `error.tsx` files: retry, a dashboard link, and the code that finds the error in the server logs.
 - `.btn` with `.btn-primary`, `.btn-danger`, `.btn-sm`; `.icon-btn`; `.chip` (uses `aria-pressed`); `.field`; `.switch`.
 - `.row-hover` for tappable rows inside a card.
 - Charts take colors, ticks, grid, tooltip and date formatting from `src/components/stats/chartTheme.ts`. Single-series charts use the accent; a second series is neutral.
