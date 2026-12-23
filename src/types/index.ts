@@ -118,6 +118,8 @@ export interface SessionState {
   dayType: DayType | null;
   /** Type picked for this session only; never written back to the schedule. Absent in older drafts. */
   dayTypeOverride?: DayType | null;
+  /** When the current rest began, in epoch milliseconds. Absent in older drafts. */
+  restStartedAt?: number | null;
   exercises: SessionExercise[];
 }
 

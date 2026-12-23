@@ -30,6 +30,7 @@ interface SessionContextValue {
   addSet: (exerciseId: string, set: SessionSet) => void;
   updateSet: (exerciseId: string, setIndex: number, set: SessionSet) => void;
   deleteSet: (exerciseId: string, setIndex: number) => void;
+  skipRest: () => void;
   endSession: (finalSession?: SessionState) => SessionState;
   pauseSession: () => Promise<boolean>;
   cancelSession: () => void;
@@ -169,13 +170,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const addSet = useCallback(
     (exerciseId: string, set: SessionSet) => {
+      const restStartedAt = Date.now();
       setSession((prev) => {
         if (!prev) return prev;
         const updatedExercises = prev.exercises.map((ex) => {
           if (ex.exerciseId !== exerciseId) return ex;
           return { ...ex, sets: [...ex.sets, set] };
         });
-        return { ...prev, exercises: updatedExercises };
+        return { ...prev, restStartedAt, exercises: updatedExercises };
       });
     },
     []
@@ -204,6 +206,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       });
       return { ...prev, exercises: updatedExercises };
     });
+  }, []);
+
+  const skipRest = useCallback(() => {
+    setSession((prev) => (prev ? { ...prev, restStartedAt: null } : prev));
   }, []);
 
   // Returns the final session state; caller is responsible for clearDraft after DB write
@@ -259,6 +265,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         addSet,
         updateSet,
         deleteSet,
+        skipRest,
         endSession,
         pauseSession,
         cancelSession,

@@ -6,12 +6,15 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatRelativeCalendarDate } from "@/lib/dates";
+import { readStoredUnits, storeUnits } from "@/lib/offline/workout-reference";
 import { getTodayPlannedSlots, localDateStr, toISODayOfWeek, type PlannedSlot } from "@/lib/planner";
 import { effectiveSessionDayType } from "@/lib/session-day-type";
 import { formatSessionTimer } from "@/lib/session-timer";
 import { distanceUnit, formatDistance, formatWeight, weightUnit } from "@/lib/units";
+import { PendingWorkoutsCard } from "@/components/log/PendingWorkoutsCard";
 import { Sheet, SheetBody } from "@/components/ui/Sheet";
 import { useSession } from "@/context/SessionContext";
+import { useWorkoutSync } from "@/context/WorkoutSyncContext";
 import { useSessionElapsedSeconds } from "@/hooks/useSessionElapsedSeconds";
 import type { Activity, DailyCheckin, DayType, ScheduleOverride, SessionState, Units, WeeklyScheduleRow } from "@/types";
 
@@ -408,14 +411,16 @@ const LogWeightForm = dynamic(
   () => import("@/components/log/LogWeightForm").then((module) => module.LogWeightForm),
   { ssr: false, loading: PanelLoading }
 );
+const importSessionFlow = () => import("@/components/session/SessionFlow").then((module) => module.SessionFlow);
 const SessionFlow = dynamic(
-  () => import("@/components/session/SessionFlow").then((module) => module.SessionFlow),
+  importSessionFlow,
   { ssr: false, loading: PanelLoading }
 );
 
 export default function LogPage() {
   const { refresh } = useRouter();
   const { session, isActive, hasDraft, draft, resumeDraft } = useSession();
+  const { lastSyncedAt } = useWorkoutSync();
   const [panel, setPanel] = useState<Panel>(null);
   const [weightInitialDate, setWeightInitialDate] = useState(() => localDateStr(new Date()));
   const [saved, setSaved] = useState<string | null>(null);
@@ -448,7 +453,9 @@ export default function LogPage() {
     } = await supabase.auth.getUser();
 
     if (!user) {
-      setOverview((prev) => ({ ...prev, loading: false }));
+      // Usually just offline. Keep the last known units so weights aren't entered in the wrong one.
+      const units = await readStoredUnits();
+      setOverview((prev) => ({ ...prev, loading: false, units: units ?? prev.units }));
       return;
     }
 
@@ -484,6 +491,8 @@ export default function LogPage() {
         .order("date", { ascending: false })
         .limit(1),
     ]);
+
+    if (profileRes.data?.units) void storeUnits(profileRes.data.units as Units);
 
     const dayTypes = (dayTypesRes.data ?? []) as DayType[];
     const dayTypeMap = new Map(dayTypes.map((dayType) => [dayType.id, dayType]));
@@ -536,18 +545,39 @@ export default function LogPage() {
     const timer = window.setTimeout(() => {
       void loadLogContext();
       void loadStravaPreview();
+      // Fetch the workout screen now, so the service worker has it if the gym has no signal.
+      importSessionFlow().catch(() => {});
     }, 0);
     return () => window.clearTimeout(timer);
   }, [loadLogContext, loadStravaPreview]);
 
-  function onSaved(msg: string) {
+  function showSaved(msg: string) {
     setSaved(msg);
+    setTimeout(() => setSaved(null), 3000);
+  }
+
+  function onSaved(msg: string) {
+    showSaved(msg);
     setPanel(null);
     refresh();
     void loadLogContext();
     void loadStravaPreview();
-    setTimeout(() => setSaved(null), 3000);
   }
+
+  function onWorkoutComplete({ queued }: { queued: boolean }) {
+    // A queued workout changed nothing on the server, and refreshing offline would reload the page.
+    if (queued) setPanel(null);
+    else onSaved("Workout saved");
+  }
+
+  useEffect(() => {
+    if (lastSyncedAt === null) return;
+    const timer = window.setTimeout(() => {
+      showSaved("Workout synced");
+      void loadLogContext();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [lastSyncedAt, loadLogContext]);
 
   function openWeightPanel(date = localDateStr(new Date())) {
     setWeightInitialDate(date);
@@ -604,6 +634,8 @@ export default function LogPage() {
           />
         )}
 
+        <PendingWorkoutsCard />
+
         <div className="mobile-landscape-stack grid gap-4 lg:grid-cols-2">
           <TodayPlanCard
             loading={overview.loading}
@@ -647,7 +679,7 @@ export default function LogPage() {
 
       {/* Modals */}
       {panel === "session" && (
-        <SessionFlow onClose={() => setPanel(null)} onComplete={() => onSaved("Workout saved")} initialUnits={overview.units} />
+        <SessionFlow onClose={() => setPanel(null)} onComplete={onWorkoutComplete} initialUnits={overview.units} />
       )}
 
       {panel === "run" && (

@@ -42,6 +42,8 @@ interface LoadedHistory {
   sessions: ExerciseSetRecord[][];
 }
 
+const HISTORY_TIMEOUT_MS = 5000;
+
 export function useExerciseHistory(exerciseId: string | null): ExerciseHistoryState {
   const [loaded, setLoaded] = useState<LoadedHistory | null>(null);
 
@@ -49,6 +51,8 @@ export function useExerciseHistory(exerciseId: string | null): ExerciseHistorySt
     if (!exerciseId) return;
     let cancelled = false;
     const supabase = createClient();
+    // History is optional, so give up quickly instead of sitting through the client's own retries.
+    const signal = navigator.onLine ? AbortSignal.timeout(HISTORY_TIMEOUT_MS) : AbortSignal.abort();
     supabase
       .from("session_sets")
       .select(`
@@ -58,6 +62,7 @@ export function useExerciseHistory(exerciseId: string | null): ExerciseHistorySt
       .eq("exercise_id", exerciseId)
       .order("created_at", { ascending: false })
       .limit(150)
+      .abortSignal(signal)
       .then(({ data, error }) => {
         if (cancelled) return;
         if (error) {

@@ -2,9 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { saveWorkoutSession } from "@/app/(tabs)/log/actions";
 import { clearDraft, saveDraft } from "@/lib/idb/session-draft";
+import { readWorkoutReference, storeWorkoutReference } from "@/lib/offline/workout-reference";
 import { buildPlannedSlots, localDateStr, toISODayOfWeek } from "@/lib/planner";
+import { clampRestTarget, readRestTarget, storeRestTarget } from "@/lib/rest-timer";
+import { keepScreenAwake } from "@/lib/screen-wake-lock";
 import { formatSessionTimer, getSessionElapsedSeconds, pauseSessionTimer } from "@/lib/session-timer";
 import { useSessionElapsedSeconds } from "@/hooks/useSessionElapsedSeconds";
 import { useLastSameTypeSession } from "@/hooks/useLastSameTypeSession";
@@ -22,11 +24,13 @@ import {
 import type { DayType, Exercise, MovementPattern, MuscleGroup, MuscleTag, ScheduleOverride, SessionExercise, SessionSet, SessionState, Units, WeeklyScheduleRow } from "@/types";
 import { useSession } from "@/context/SessionContext";
 import type { DraftSaveStatus } from "@/context/SessionContext";
+import { useWorkoutSync } from "@/context/WorkoutSyncContext";
 import { ExerciseSearch } from "./ExerciseSearch";
 import { SetLogger } from "./SetLogger";
 import { RecentStatsPanel } from "./RecentStatsPanel";
 import { LastTimeStrip } from "./LastTimeStrip";
 import { LastSessionCard, LastSessionSheet } from "./LastSessionCard";
+import { RestControls, RestCountdown } from "./RestTimer";
 import { SessionSummary } from "./SessionSummary";
 import { MiniHeatmap } from "@/components/heatmap/MiniHeatmap";
 import { BalanceScoreCard } from "@/components/strength/BalanceScoreCard";
@@ -35,15 +39,18 @@ import { Select } from "@/components/ui/Select";
 
 type Step = "exercise_search" | "logging";
 
+/** How long to wait for today's schedule before starting an untyped workout anyway. */
+const SCHEDULE_WAIT_MS = 4000;
+
 interface Props {
   onClose: () => void;
-  onComplete: () => void;
+  onComplete: (result: { queued: boolean }) => void;
   initialUnits?: Units;
 }
 
 interface LoadedData { exercises: Exercise[]; allDayTypes: DayType[] }
 interface NavState { step: Step; activeExerciseId: string | null }
-interface SaveState { saving: boolean; error: string | null; finalSession: SessionState | null }
+interface SaveState { saving: boolean; error: string | null; finalSession: SessionState | null; queued: boolean }
 interface UserSetup { units: Units; todayDayType: DayType | null | undefined }
 interface ProjectedPlanState { inputs: StrengthBalanceInput[]; sessionCount: number }
 interface ExerciseRelation {
@@ -118,7 +125,13 @@ function weeklyRowsToStrengthInputs(rows: WeeklySetRow[]): StrengthBalanceInput[
   return Array.from(groups.values());
 }
 
-function SessionStatus({ session, draftSaveStatus }: { session: SessionState; draftSaveStatus: DraftSaveStatus }) {
+function SessionStatus({ session, draftSaveStatus, restTargetSeconds, restControlsOpen, onToggleRestControls }: {
+  session: SessionState;
+  draftSaveStatus: DraftSaveStatus;
+  restTargetSeconds: number;
+  restControlsOpen: boolean;
+  onToggleRestControls: () => void;
+}) {
   const statusText = {
     idle: "",
     saving: "Saving draft…",
@@ -128,12 +141,21 @@ function SessionStatus({ session, draftSaveStatus }: { session: SessionState; dr
   const elapsedSeconds = useSessionElapsedSeconds(session);
 
   return (
-    <p className="flex items-baseline gap-2 text-[0.8125rem] text-muted">
+    <div className="flex items-baseline gap-2 text-[0.8125rem] text-muted">
       <time dateTime={`PT${elapsedSeconds}S`} className="figure text-base text-white" aria-label={`Elapsed ${formatSessionTimer(elapsedSeconds)}`}>
         {formatSessionTimer(elapsedSeconds)}
       </time>
-      <span className={draftSaveStatus === "error" ? "text-bad" : ""}>{statusText}</span>
-    </p>
+      {session.restStartedAt != null && (
+        <RestCountdown
+          key={session.restStartedAt}
+          startedAt={session.restStartedAt}
+          targetSeconds={restTargetSeconds}
+          controlsOpen={restControlsOpen}
+          onToggleControls={onToggleRestControls}
+        />
+      )}
+      <span className={`min-w-0 truncate ${draftSaveStatus === "error" ? "text-bad" : ""}`}>{statusText}</span>
+    </div>
   );
 }
 
@@ -283,20 +305,24 @@ function StrengthGuidance({ balance, projectedSessionCount }: { balance: Strengt
 }
 
 export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
-  const { session, isActive, hasDraft, autosaveFailed, draftSaveStatus, startSession, setDayTypeOverride, resumeDraft, discardDraft, addExercise, addSet, updateSet, deleteSet, endSession, cancelSession } = useSession();
+  const { session, isActive, hasDraft, autosaveFailed, draftSaveStatus, startSession, setDayTypeOverride, resumeDraft, discardDraft, addExercise, addSet, updateSet, deleteSet, skipRest, endSession, cancelSession } = useSession();
+
+  const { finishWorkout } = useWorkoutSync();
 
   const [loadedData, setLoadedData] = useState<LoadedData>({ exercises: [], allDayTypes: [] });
   const [uiState, setUiState] = useState<NavState & { showRecentStats: boolean; showLastSession: boolean }>({ step: "exercise_search", activeExerciseId: null, showRecentStats: false, showLastSession: false });
-  const [saveState, setSaveState] = useState<SaveState>({ saving: false, error: null, finalSession: null });
+  const [saveState, setSaveState] = useState<SaveState>({ saving: false, error: null, finalSession: null, queued: false });
   const [userSetup, setUserSetup] = useState<UserSetup>({ units: initialUnits ?? "imperial", todayDayType: undefined });
   const [suggestedSets, setSuggestedSets] = useState<Record<string, SessionSet | undefined>>({});
   const [weeklyStrengthInputs, setWeeklyStrengthInputs] = useState<StrengthBalanceInput[]>([]);
   const [projectedPlan, setProjectedPlan] = useState<ProjectedPlanState>({ inputs: [], sessionCount: 0 });
   const [closePromptOpen, setClosePromptOpen] = useState(false);
+  const [restTargetSeconds, setRestTargetSeconds] = useState(readRestTarget);
+  const [restControlsOpen, setRestControlsOpen] = useState(false);
 
   const { exercises, allDayTypes } = loadedData;
   const { step, activeExerciseId, showRecentStats, showLastSession } = uiState;
-  const { saving, error: saveError, finalSession } = saveState;
+  const { saving, error: saveError, finalSession, queued } = saveState;
   const { units, todayDayType } = userSetup;
 
   const activeExerciseRecord = activeExerciseId ? exercises.find((e) => e.id === activeExerciseId) ?? null : null;
@@ -377,6 +403,11 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
     const nextWeekStart = new Date(weekStart);
     nextWeekStart.setDate(nextWeekStart.getDate() + 7);
 
+    // Show the last known exercises right away, so a workout can start without a connection.
+    void readWorkoutReference().then((stored) => {
+      if (stored) setLoadedData((prev) => (prev.exercises.length > 0 ? prev : stored));
+    });
+
     Promise.all([
       supabase.from("exercises").select("*"),
       supabase.from("day_types").select("id, name, category, muscle_focus").eq("category", "strength"),
@@ -418,10 +449,11 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
         slot.effective.id !== "__workout_rest__" &&
         slot.effective.category === "strength"
       );
-      setLoadedData({
-        exercises: (exercisesRes.data ?? []) as Exercise[],
-        allDayTypes: dayTypes,
-      });
+      if (exercisesRes.data && dayTypesRes.data) {
+        const loaded = { exercises: exercisesRes.data as Exercise[], allDayTypes: dayTypes };
+        setLoadedData(loaded);
+        void storeWorkoutReference(loaded);
+      }
       setUserSetup({
         units: initialUnits ?? ((profileRes?.data?.units ?? "imperial") as Units),
         todayDayType: dt ?? null,
@@ -436,11 +468,24 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
     });
   }, [initialUnits]);
 
+  // The Supabase client retries for several seconds before giving up, and nobody should stand in a
+  // gym waiting for that. Without a schedule the type is picked by hand or detected on finishing.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setUserSetup((prev) => (prev.todayDayType === undefined ? { ...prev, todayDayType: null } : prev));
+    }, navigator.onLine ? SCHEDULE_WAIT_MS : 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   useEffect(() => {
     if (todayDayType === undefined) return;
     if (!isActive && !hasDraft) startSession(todayDayType);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [todayDayType]);
+
+  useEffect(() => {
+    if (isActive) return keepScreenAwake();
+  }, [isActive]);
 
   function handleDiscardDraft() {
     discardDraft();
@@ -507,7 +552,7 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
       }))
     );
 
-    const result = await saveWorkoutSession({
+    const result = await finishWorkout(savedDayType?.name ?? "Workout", {
       start_time: captured.startTime.toISOString(),
       duration: getSessionElapsedSeconds(captured),
       day_type_id: savedDayType?.id ?? null,
@@ -515,7 +560,7 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
 
-    if (result.error) {
+    if (result.status === "failed") {
       saveDraft(captured).catch(console.error);
       setSaveState((prev) => ({ ...prev, saving: false, error: result.error }));
       return;
@@ -523,7 +568,18 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
 
     endSession(captured);
     await clearDraft(key).catch(console.error);
-    setSaveState((prev) => ({ ...prev, saving: false, finalSession: captured }));
+    setSaveState((prev) => ({ ...prev, saving: false, finalSession: captured, queued: result.status === "queued" }));
+  }
+
+  function handleRestTargetChange(seconds: number) {
+    const target = clampRestTarget(seconds);
+    setRestTargetSeconds(target);
+    storeRestTarget(target);
+  }
+
+  function handleSkipRest() {
+    skipRest();
+    setRestControlsOpen(false);
   }
 
   function handleBackToLog() {
@@ -542,10 +598,14 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
 
   if (finalSession) {
     return (
-      <Sheet titleId="session-complete-title" title="Workout saved" size="lg">
+      <Sheet titleId="session-complete-title" title={queued ? "Workout saved on this device" : "Workout saved"} size="lg">
         <SheetBody>
-          {saveError && <p className="mb-4 rounded-xl bg-warn-fill px-4 py-3 text-sm text-warn">{saveError}</p>}
-          <SessionSummary session={finalSession} onClose={onComplete} units={units} weeklyStrengthInputs={weeklyStrengthInputs} />
+          {queued && (
+            <p role="status" className="mb-4 rounded-xl bg-warn-fill px-4 py-3 text-sm text-warn">
+              Axis couldn&apos;t be reached. This workout will sync by itself the next time the app is open with a connection.
+            </p>
+          )}
+          <SessionSummary session={finalSession} onClose={() => onComplete({ queued })} units={units} weeklyStrengthInputs={weeklyStrengthInputs} />
         </SheetBody>
       </Sheet>
     );
@@ -555,7 +615,15 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
     <Sheet
       titleId="workout-session-title"
       title={recallDayType?.name ? `${recallDayType.name} workout` : "Workout"}
-      subtitle={session && <SessionStatus session={session} draftSaveStatus={draftSaveStatus} />}
+      subtitle={session && (
+        <SessionStatus
+          session={session}
+          draftSaveStatus={draftSaveStatus}
+          restTargetSeconds={restTargetSeconds}
+          restControlsOpen={restControlsOpen}
+          onToggleRestControls={() => setRestControlsOpen((open) => !open)}
+        />
+      )}
       closeIcon="back"
       closeLabel="Back from workout session"
       onClose={handleCancelRequest}
@@ -572,6 +640,9 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
         />
       }
     >
+      {restControlsOpen && session?.restStartedAt != null && (
+        <RestControls targetSeconds={restTargetSeconds} onChangeTarget={handleRestTargetChange} onSkip={handleSkipRest} />
+      )}
       {autosaveFailed && <div role="alert" className="bg-warn-fill px-4 py-2.5 text-sm text-warn">Autosave failed. Tap Finish to save your workout manually.</div>}
       {saveError && <div role="alert" className="bg-bad-fill px-4 py-2.5 text-sm text-bad">{saveError}</div>}
       {hasDraft && <DraftPrompt onResume={resumeDraft} onDiscard={handleDiscardDraft} />}

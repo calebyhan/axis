@@ -98,7 +98,7 @@ export function OfflineBanner() {
           </button>
         </div>
         <p className="text-sm leading-relaxed text-soft">
-          Strava sync needs a connection. You can still open cached pages, and workout drafts keep saving on this device.
+          Strava sync needs a connection. You can still open cached pages and log workouts. Finished workouts sync when you&apos;re back online.
         </p>
       </div>
     </dialog>

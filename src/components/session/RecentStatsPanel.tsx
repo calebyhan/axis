@@ -58,7 +58,8 @@ export function RecentStatsPanel({ exercise, weightIncrement, units, onAcceptSug
   if (loading) {
     return (
       <div className="absolute inset-0 z-20 flex items-end bg-black/70">
-        <div className="w-full animate-pulse rounded-t-3xl bg-raised p-6 pb-nav">
+        <button type="button" onClick={onDismiss} aria-label="Skip loading history" className="absolute inset-0 cursor-default" />
+        <div className="pointer-events-none relative w-full animate-pulse rounded-t-3xl bg-raised p-6 pb-nav">
           <div className="h-4 bg-fill rounded w-1/2 mb-4" />
           <div className="h-4 bg-fill rounded w-3/4" />
         </div>
