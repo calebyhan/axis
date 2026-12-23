@@ -113,3 +113,5 @@ npm run test
 npm run test:coverage
 npm run build
 ```
+
+GitHub Actions runs lint, tests and a production build on every pull request and every push to `main`.
