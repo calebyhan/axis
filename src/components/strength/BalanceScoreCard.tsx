@@ -9,17 +9,10 @@ interface Props {
 }
 
 function scoreTone(score: number | null): string {
-  if (score === null) return "text-white/45";
-  if (score >= 80) return "text-emerald-300";
-  if (score >= 60) return "text-yellow-300";
-  return "text-red-300";
-}
-
-function barTone(score: number | null): string {
-  if (score === null) return "bg-white/15";
-  if (score >= 80) return "bg-emerald-300";
-  if (score >= 60) return "bg-yellow-300";
-  return "bg-red-300";
+  if (score === null) return "text-faint";
+  if (score >= 80) return "text-good";
+  if (score >= 60) return "text-warn";
+  return "text-bad";
 }
 
 export function BalanceScoreCard({
@@ -33,22 +26,22 @@ export function BalanceScoreCard({
   const topNudge = balance.nudges[0];
 
   return (
-    <div className="card p-4">
+    <div className="card p-5">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h3 className="text-sm font-medium">Balance Score</h3>
-          <p className="mt-1 text-xs text-muted">{contextLabel}</p>
+          <h3 className="section-title">Balance score</h3>
+          <p className="mt-0.5 text-sm text-muted">{contextLabel}</p>
         </div>
         <div className="text-right">
-          <div className={`text-2xl font-semibold leading-none ${scoreTone(balance.score)}`}>
+          <div className={`figure text-[2rem] ${scoreTone(balance.score)}`}>
             {balance.score ?? "—"}
           </div>
-          <div className="mt-1 text-[11px] text-muted">{balance.label}</div>
+          <div className="mt-1 text-[0.8125rem] text-muted">{balance.label}</div>
         </div>
       </div>
 
       {showNudge && topNudge && (
-        <div className="mt-4 rounded-lg border border-yellow-300/20 bg-yellow-300/[0.06] px-3 py-2 text-xs text-yellow-100">
+        <div className="mt-4 rounded-xl bg-warn-fill px-3.5 py-2.5 text-sm text-warn">
           {topNudge.message}
         </div>
       )}
@@ -62,21 +55,21 @@ export function BalanceScoreCard({
 
           return (
             <div key={axis.id} className="min-w-0">
-              <div className="flex items-center justify-between gap-3 text-xs">
-                <span className="min-w-0 truncate text-white/75">{axis.label}</span>
+              <div className="flex items-center justify-between gap-3 text-sm">
+                <span className="min-w-0 truncate text-soft">{axis.label}</span>
                 <span className={`shrink-0 font-medium ${scoreTone(axis.score)}`}>{scoreLabel}</span>
               </div>
-              <div className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div className="mt-1.5 flex h-2 gap-0.5 overflow-hidden rounded-full">
                 <div
-                  className={axis.score === null ? "bg-white/15" : "bg-accent"}
+                  className={axis.score === null ? "bg-fill-strong" : "bg-accent"}
                   style={{ width: `${leftPct}%` }}
                 />
                 <div
-                  className={barTone(axis.score)}
+                  className={axis.score === null ? "bg-fill-strong" : "bg-[#D4D4D4]"}
                   style={{ width: `${rightPct}%` }}
                 />
               </div>
-              <div className="mt-1 flex justify-between gap-2 text-[11px] text-muted">
+              <div className="mt-1 flex justify-between gap-2 text-xs text-muted">
                 <span className="min-w-0 truncate">
                   {axis.leftLabel} {formatBalanceCount(axis.left)}
                 </span>

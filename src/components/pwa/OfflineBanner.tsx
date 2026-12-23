@@ -68,7 +68,7 @@ export function OfflineBanner() {
     <dialog
       open
       aria-labelledby="offline-dialog-title"
-      className="fixed inset-0 z-[100] m-0 p-0 border-0 max-w-none max-h-none w-full h-full flex items-center justify-center bg-black/60"
+      className="fixed inset-0 z-[100] m-0 p-0 border-0 max-w-none max-h-none w-full h-full flex items-center justify-center bg-black/70"
     >
       <div
         className="absolute inset-0"
@@ -78,11 +78,11 @@ export function OfflineBanner() {
           if (e.key === "Escape") close();
         }}
       />
-      <div className="relative z-10 w-full max-w-sm mx-4 rounded-2xl bg-[#1a0f05] border border-orange-500/30 p-5 shadow-[var(--shadow-lg)]">
+      <div className="relative z-10 w-full max-w-sm mx-4 rounded-3xl bg-raised p-5">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
-            <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-orange-400" />
-            <p id="offline-dialog-title" className="text-sm font-medium text-white">
+            <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-warn" />
+            <p id="offline-dialog-title" className="section-title">
               You&apos;re offline
             </p>
           </div>
@@ -90,15 +90,15 @@ export function OfflineBanner() {
             type="button"
             onClick={close}
             aria-label="Close offline notice"
-            className="flex size-10 items-center justify-center rounded-full bg-white/5 text-white/65 hover:text-white transition-colors"
+            className="icon-btn"
           >
             <svg aria-hidden="true" viewBox="0 0 10 10" fill="none" className="size-3">
               <path d="M1 9L9 1M1 1l8 8" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" />
             </svg>
           </button>
         </div>
-        <p className="text-sm text-orange-200/90">
-          Strava sync and other network features won&apos;t work until you&apos;re back online. Cached pages and draft edits are still available.
+        <p className="text-sm leading-relaxed text-soft">
+          Strava sync needs a connection. You can still open cached pages, and workout drafts keep saving on this device.
         </p>
       </div>
     </dialog>

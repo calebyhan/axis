@@ -35,12 +35,10 @@ function buildPath(points: { x: number; y: number }[]): string {
 export function BodyWeightSparkline({ data, units }: Props) {
   if (data.length === 0) {
     return (
-      <div className="card p-4">
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-sm font-medium">Body Weight</span>
-        </div>
-        <p className="text-sm text-muted">No weigh-ins logged yet.</p>
-      </div>
+      <section className="card p-5">
+        <h2 className="section-title">Body weight</h2>
+        <p className="mt-2 text-sm text-muted">No weigh-ins yet. Add one from the Log tab.</p>
+      </section>
     );
   }
 
@@ -67,13 +65,17 @@ export function BodyWeightSparkline({ data, units }: Props) {
   const rollingPath = buildPath(displayData.map((d, index) => ({ x: index * xStep, y: toY(d.rolling ?? d.body_weight) })));
 
   return (
-    <div className="card p-4">
-      <div className="flex items-center justify-between mb-3">
-        <span className="text-sm font-medium">Body Weight</span>
+    <section className="card p-5" aria-labelledby="body-weight-title">
+      <div className="mb-4 flex items-start justify-between gap-4">
+        <div>
+          <h2 id="body-weight-title" className="section-title">Body weight</h2>
+          <p className="mt-0.5 text-sm text-muted">Last 30 days, with 7-day average</p>
+        </div>
         {latest && (
-          <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-sm font-semibold">
-            {formatWeight(latest, units)} {unit}
-          </span>
+          <div className="figure text-[2rem]">
+            {formatWeight(latest, units)}
+            <span className="figure-unit">{unit}</span>
+          </div>
         )}
       </div>
 
@@ -85,11 +87,10 @@ export function BodyWeightSparkline({ data, units }: Props) {
           className="h-full w-full overflow-visible"
           preserveAspectRatio="none"
         >
-          <path d={bodyPath} fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-          <path d={rollingPath} fill="none" stroke="var(--accent, #3B82F6)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+          <path d={bodyPath} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+          <path d={rollingPath} fill="none" stroke="var(--accent, #3B82F6)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
         </svg>
       </div>
-      <p className="text-[10px] text-white/38 mt-1 text-right">7-day avg overlaid</p>
-    </div>
+    </section>
   );
 }

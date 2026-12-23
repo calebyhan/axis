@@ -65,7 +65,7 @@ function LoggedSetRow({
 
   if (editing) {
     return (
-      <div className="rounded-lg border border-border bg-background/60 p-3">
+      <div className="rounded-xl bg-fill p-3">
         <div className="mb-3 flex items-center justify-between gap-3">
           <span className="text-xs font-medium text-white">Set {setIdx + 1}</span>
           <div className="flex items-center gap-2">
@@ -83,7 +83,7 @@ function LoggedSetRow({
               <button
                 type="button"
                 onClick={() => onDeleteSet?.(setIdx)}
-                className="text-xs text-red-300 hover:text-red-200"
+                className="text-xs text-bad hover:text-bad"
               >
                 Delete
               </button>
@@ -93,7 +93,7 @@ function LoggedSetRow({
 
         <div className="grid gap-2 sm:grid-cols-3">
           <div className="flex flex-col gap-1">
-            <label htmlFor={`${rowId}-weight`} className="text-[11px] text-muted">Weight ({unit})</label>
+            <label htmlFor={`${rowId}-weight`} className="text-xs text-muted">Weight ({unit})</label>
             <input
               id={`${rowId}-weight`}
               aria-label={`Weight in ${unit}`}
@@ -103,11 +103,11 @@ function LoggedSetRow({
               value={weightStr}
               onChange={(e) => setWeightStr(e.target.value)}
               onBlur={() => setWeightStr(String(Math.max(0, roundDisplayWeight(parseFloat(weightStr) || 0))))}
-              className="w-full min-w-0 rounded border border-border bg-surface px-2 py-1.5 text-center text-sm focus:outline-none focus:border-[var(--accent)]"
+              className="field min-w-0 text-center"
             />
           </div>
           <div className="flex flex-col gap-1">
-            <label htmlFor={`${rowId}-reps`} className="text-[11px] text-muted">Reps</label>
+            <label htmlFor={`${rowId}-reps`} className="text-xs text-muted">Reps</label>
             <input
               id={`${rowId}-reps`}
               aria-label="Reps"
@@ -116,11 +116,11 @@ function LoggedSetRow({
               value={repsStr}
               onChange={(e) => setRepsStr(e.target.value)}
               onBlur={() => setRepsStr(String(Math.max(1, parseInt(repsStr) || 1)))}
-              className="w-full min-w-0 rounded border border-border bg-surface px-2 py-1.5 text-center text-sm focus:outline-none focus:border-[var(--accent)]"
+              className="field min-w-0 text-center"
             />
           </div>
           <div className="flex flex-col gap-1">
-            <label htmlFor={`${rowId}-rpe`} className="text-[11px] text-muted">RPE</label>
+            <label htmlFor={`${rowId}-rpe`} className="text-xs text-muted">RPE</label>
             <input
               id={`${rowId}-rpe`}
               aria-label="RPE"
@@ -130,7 +130,7 @@ function LoggedSetRow({
               value={rpeStr}
               onChange={(e) => setRpeStr(e.target.value)}
               onBlur={() => setRpeStr(String(Math.min(10, Math.max(1, parseFloat(rpeStr) || 1))))}
-              className="w-full min-w-0 rounded border border-border bg-surface px-2 py-1.5 text-center text-sm focus:outline-none focus:border-[var(--accent)]"
+              className="field min-w-0 text-center"
             />
           </div>
         </div>
@@ -138,22 +138,22 @@ function LoggedSetRow({
         <button
           type="button"
           onClick={handleSave}
-          className="mt-3 w-full rounded-lg bg-accent px-3 py-2 text-sm font-medium text-white"
+          className="btn btn-primary mt-3 w-full"
         >
-          Save Set
+          Save set
         </button>
       </div>
     );
   }
 
   return (
-    <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3 rounded-lg px-1 py-1.5 text-xs text-muted">
-      <span>Set {setIdx + 1}</span>
-      <span className="min-w-0 truncate">
+    <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3 py-1 text-[0.9375rem]">
+      <span className="text-muted">Set {setIdx + 1}</span>
+      <span className="min-w-0 truncate tabular-nums">
         {inputNumber(kgToDisplayWeight(set.weight, units))} {unit} × {set.reps} @ RPE {set.rpe}
       </span>
       <div className="flex items-center gap-2">
-        <span className="hidden text-white sm:inline">
+        <span className="hidden text-[0.8125rem] text-muted sm:inline">
           {inputNumber(kgToDisplayWeight(computeE1RM(set.weight, set.reps), units))} e1RM
         </span>
         {canEdit && (
@@ -164,7 +164,7 @@ function LoggedSetRow({
               setEditing(true);
             }}
             aria-label={`Edit set ${setIdx + 1}`}
-            className="flex size-9 items-center justify-center rounded-full border border-white/10 text-white/55 hover:border-white/20 hover:text-white"
+            className="icon-btn"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} className="size-3.5">
               <path d="M12 20h9" />
@@ -205,9 +205,7 @@ export function SetLogger({ exerciseName, sets, suggestedSet, weightIncrement, u
 
   return (
     <div className="flex flex-col gap-4">
-      <h3 className="text-sm font-medium text-muted">
-        Set {sets.length + 1} · {exerciseName}
-      </h3>
+      <h3 className="section-title">{exerciseName}</h3>
 
       {sets.length > 0 && (
         <div className="flex flex-col gap-1.5">
@@ -225,101 +223,90 @@ export function SetLogger({ exerciseName, sets, suggestedSet, weightIncrement, u
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="flex flex-col gap-1">
-          <label htmlFor="set-weight-input" className="text-xs text-muted">Weight ({unit})</label>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              aria-label="Decrease weight"
-              onClick={() => setWeightStr(String(Math.max(0, roundDisplayWeight(weightDisplay - weightIncrement))))}
-              className="size-11 flex items-center justify-center rounded bg-border text-muted hover:text-white"
-            >−</button>
-            <input
-              id="set-weight-input"
-              type="number"
-              inputMode="decimal"
-              step={weightIncrement}
-              value={weightStr}
-              onChange={(e) => setWeightStr(e.target.value)}
-              onBlur={() => setWeightStr(String(Math.max(0, roundDisplayWeight(parseFloat(weightStr) || 0))))}
-              className="flex-1 w-0 min-w-0 bg-surface border border-border rounded px-2 py-1.5 text-sm text-center focus:outline-none focus:border-[var(--accent)]"
-            />
-            <button
-              type="button"
-              aria-label="Increase weight"
-              onClick={() => setWeightStr(String(roundDisplayWeight(weightDisplay + weightIncrement)))}
-              className="size-11 flex items-center justify-center rounded bg-border text-muted hover:text-white"
-            >+</button>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <label htmlFor="set-reps-input" className="text-xs text-muted">Reps</label>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              aria-label="Decrease reps"
-              onClick={() => setRepsStr(String(Math.max(1, reps - 1)))}
-              className="size-11 flex items-center justify-center rounded bg-border text-muted hover:text-white"
-            >−</button>
-            <input
-              id="set-reps-input"
-              type="number"
-              inputMode="numeric"
-              value={repsStr}
-              onChange={(e) => setRepsStr(e.target.value)}
-              onBlur={() => setRepsStr(String(Math.max(1, parseInt(repsStr) || 1)))}
-              className="flex-1 w-0 min-w-0 bg-surface border border-border rounded px-2 py-1.5 text-sm text-center focus:outline-none focus:border-[var(--accent)]"
-            />
-            <button
-              type="button"
-              aria-label="Increase reps"
-              onClick={() => setRepsStr(String(reps + 1))}
-              className="size-11 flex items-center justify-center rounded bg-border text-muted hover:text-white"
-            >+</button>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <label htmlFor="set-rpe-input" className="text-xs text-muted">RPE</label>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              aria-label="Decrease RPE"
-              onClick={() => setRpeStr(String(Math.max(1, Math.round((rpe - 0.5) * 10) / 10)))}
-              className="size-11 flex items-center justify-center rounded bg-border text-muted hover:text-white"
-            >−</button>
-            <input
-              id="set-rpe-input"
-              type="number"
-              inputMode="decimal"
-              step="0.5"
-              value={rpeStr}
-              onChange={(e) => setRpeStr(e.target.value)}
-              onBlur={() => setRpeStr(String(Math.min(10, Math.max(1, parseFloat(rpeStr) || 1))))}
-              className="flex-1 w-0 min-w-0 bg-surface border border-border rounded px-2 py-1.5 text-sm text-center focus:outline-none focus:border-[var(--accent)]"
-            />
-            <button
-              type="button"
-              aria-label="Increase RPE"
-              onClick={() => setRpeStr(String(Math.min(10, Math.round((rpe + 0.5) * 10) / 10)))}
-              className="size-11 flex items-center justify-center rounded bg-border text-muted hover:text-white"
-            >+</button>
-          </div>
-        </div>
-      </div>
-
-      <div className="text-center text-xs text-muted">
-        Estimated 1RM: <span className="text-white font-medium">{e1rmDisplay.toFixed(1)} {unit}</span>
+      <div className="flex flex-col divide-y divide-line">
+        <Stepper
+          id="set-weight-input"
+          label={`Weight (${unit})`}
+          name="weight"
+          value={weightStr}
+          step={weightIncrement}
+          inputMode="decimal"
+          onChange={setWeightStr}
+          onCommit={() => setWeightStr(String(Math.max(0, roundDisplayWeight(parseFloat(weightStr) || 0))))}
+          onDecrease={() => setWeightStr(String(Math.max(0, roundDisplayWeight(weightDisplay - weightIncrement))))}
+          onIncrease={() => setWeightStr(String(roundDisplayWeight(weightDisplay + weightIncrement)))}
+        />
+        <Stepper
+          id="set-reps-input"
+          label="Reps"
+          name="reps"
+          value={repsStr}
+          inputMode="numeric"
+          onChange={setRepsStr}
+          onCommit={() => setRepsStr(String(Math.max(1, parseInt(repsStr) || 1)))}
+          onDecrease={() => setRepsStr(String(Math.max(1, reps - 1)))}
+          onIncrease={() => setRepsStr(String(reps + 1))}
+        />
+        <Stepper
+          id="set-rpe-input"
+          label="RPE"
+          name="RPE"
+          value={rpeStr}
+          step={0.5}
+          inputMode="decimal"
+          onChange={setRpeStr}
+          onCommit={() => setRpeStr(String(Math.min(10, Math.max(1, parseFloat(rpeStr) || 1))))}
+          onDecrease={() => setRpeStr(String(Math.max(1, Math.round((rpe - 0.5) * 10) / 10)))}
+          onIncrease={() => setRpeStr(String(Math.min(10, Math.round((rpe + 0.5) * 10) / 10)))}
+        />
       </div>
 
       <button
         type="button"
         onClick={handleAdd}
-        className="w-full bg-accent py-3 rounded-lg text-sm font-medium text-white hover:opacity-90 transition-opacity"
+        className="btn btn-primary w-full"
       >
-        Log Set
+        Log set {sets.length + 1}
+      </button>
+
+      <p className="text-center text-[0.8125rem] text-muted">
+        Estimated 1RM <span className="font-medium text-white">{e1rmDisplay.toFixed(1)} {unit}</span>
+      </p>
+    </div>
+  );
+}
+
+function Stepper({ id, label, name, value, step, inputMode, onChange, onCommit, onDecrease, onIncrease }: {
+  id: string;
+  label: string;
+  name: string;
+  value: string;
+  step?: number;
+  inputMode: "decimal" | "numeric";
+  onChange: (value: string) => void;
+  onCommit: () => void;
+  onDecrease: () => void;
+  onIncrease: () => void;
+}) {
+  const buttonClass = "flex size-12 shrink-0 items-center justify-center rounded-xl bg-fill text-white transition-colors hover:bg-fill-strong active:bg-fill-strong";
+  return (
+    <div className="flex items-center gap-2 py-2">
+      <label htmlFor={id} className="flex-1 text-[0.9375rem] text-soft">{label}</label>
+      <button type="button" aria-label={`Decrease ${name}`} onClick={onDecrease} className={buttonClass}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="size-5"><path d="M5 12h14" /></svg>
+      </button>
+      <input
+        id={id}
+        type="number"
+        inputMode={inputMode}
+        step={step}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={onCommit}
+        className="figure h-12 w-24 rounded-xl bg-transparent text-center text-[2rem] text-white focus:bg-fill focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+      />
+      <button type="button" aria-label={`Increase ${name}`} onClick={onIncrease} className={buttonClass}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="size-5"><path d="M12 5v14M5 12h14" /></svg>
       </button>
     </div>
   );

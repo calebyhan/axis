@@ -6,6 +6,8 @@ import { classifyTrend } from "@/lib/body-weight-trend";
 import { dateKeyToLocalDate } from "@/lib/time-zone";
 import { formatDistance } from "@/lib/units";
 import { useState } from "react";
+import { Segmented } from "@/components/ui/Segmented";
+import { Sheet, SheetBody } from "@/components/ui/Sheet";
 import type { HistoricalPlanCalendarData, StatsOverviewSnapshot, WorkoutPersonalRecord } from "@/lib/queries/stats";
 import type { TimeRange } from "@/lib/stats-ranges";
 import type { StrengthBalanceSummary } from "@/lib/strength-balance";
@@ -33,7 +35,12 @@ const TABS: { label: string; value: Tab }[] = [
   { label: "Plan", value: "plan" },
 ];
 
-const TabLoading = () => <div className="py-8 text-center text-muted text-sm">Loading…</div>;
+const TabLoading = () => (
+  <div className="flex flex-col gap-4" role="status" aria-label="Loading">
+    <div className="card h-28 animate-pulse" />
+    <div className="card h-64 animate-pulse" />
+  </div>
+);
 
 const OverviewTab = dynamic(() => import("./tabs/OverviewTab"), { ssr: false, loading: TabLoading });
 const WorkoutTab = dynamic(() => import("./tabs/WorkoutTab"), { ssr: false, loading: TabLoading });
@@ -102,10 +109,10 @@ interface Props {
 }
 
 function tsbStatus(tsb: number): { label: string; color: string } {
-  if (tsb > 5) return { label: "Fresh", color: "text-green-400" };
-  if (tsb > -10) return { label: "Neutral", color: "text-blue-400" };
-  if (tsb > -30) return { label: "Fatigued", color: "text-orange-400" };
-  return { label: "Overreaching", color: "text-red-400" };
+  if (tsb > 5) return { label: "Fresh", color: "text-good" };
+  if (tsb > -10) return { label: "Neutral", color: "text-soft" };
+  if (tsb > -30) return { label: "Fatigued", color: "text-warn" };
+  return { label: "Overreaching", color: "text-bad" };
 }
 
 function computeRolling(data: { date: string; body_weight: number }[], window = 7) {
@@ -182,9 +189,9 @@ export function StatsClient({
     initialBodyData.map((d) => ({ date: dateKeyToLocalDate(d.date), weight: d.body_weight }))
   );
   const trendBadge = {
-    gaining: { label: "Gaining", color: "text-green-400" },
-    maintaining: { label: "Maintaining", color: "text-blue-400" },
-    losing: { label: "Losing", color: "text-red-400" },
+    gaining: { label: "Gaining", color: "text-soft" },
+    maintaining: { label: "Maintaining", color: "text-soft" },
+    losing: { label: "Losing", color: "text-soft" },
   }[trend];
   const currentWeight = initialBodyData.length > 0 ? initialBodyData[initialBodyData.length - 1].body_weight : null;
   const firstWeight = initialBodyData.length > 0 ? initialBodyData[0].body_weight : null;
@@ -213,23 +220,15 @@ export function StatsClient({
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex gap-1 bg-surface rounded-lg p-1" role="group" aria-label="Stats time range">
-        {TIME_RANGES.map((r) => (
-          <button
-            key={r.value}
-            type="button"
-            onClick={() => push(`/stats?range=${r.value}`)}
-            aria-pressed={timeRange === r.value}
-            className={`flex-1 py-1.5 rounded-md text-sm font-medium transition-colors ${
-              timeRange === r.value ? "bg-border text-white" : "text-muted"
-            }`}
-          >
-            {r.label}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        ariaLabel="Stats time range"
+        options={TIME_RANGES}
+        value={timeRange}
+        onChange={(range) => push(`/stats?range=${range}`)}
+        className="sm:max-w-sm"
+      />
 
-      <div className="flex gap-4 overflow-x-auto overflow-y-hidden overscroll-x-contain touch-pan-x border-b border-border" role="tablist" aria-label="Stats sections">
+      <div className="flex gap-2 overflow-x-auto sm:gap-6 overflow-y-hidden overscroll-x-contain touch-pan-x border-b border-line" role="tablist" aria-label="Stats sections">
         {TABS.map((t, index) => (
           <button
             key={t.value}
@@ -247,8 +246,8 @@ export function StatsClient({
               const nextIndex = (index + delta + TABS.length) % TABS.length;
               setActiveTab(TABS[nextIndex].value);
             }}
-            className={`shrink-0 pb-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
-              activeTab === t.value ? "border-accent text-white" : "border-transparent text-muted"
+            className={`shrink-0 border-b-2 pb-2 text-[0.9375rem] font-medium transition-colors -mb-px ${
+              activeTab === t.value ? "border-white text-white" : "border-transparent text-muted"
             }`}
           >
             {t.label}
@@ -315,7 +314,7 @@ export function StatsClient({
           />
         )}
         {activeTab === "load" && (
-          <LoadTab trainingLoad={trainingLoad} latestLoad={latestLoad} tsbInfo={tsbInfo} timeRange={timeRange} />
+          <LoadTab trainingLoad={trainingLoad} latestLoad={latestLoad} tsbInfo={tsbInfo} />
         )}
         {activeTab === "plan" && (
           <PlanTab adherence={adherence} planCalendarData={planCalendarData} timeRange={timeRange} trainingLoad={trainingLoad} />
@@ -323,33 +322,18 @@ export function StatsClient({
       </div>
 
       {editingBodyDate && (
-        <dialog open aria-labelledby="edit-weight-title" className="fixed inset-0 z-50 m-0 p-0 border-0 max-w-none max-h-none w-full h-full flex flex-col bg-background lg:bg-black/60 lg:items-center lg:justify-center lg:p-6">
-          <div className="flex flex-col w-full h-full lg:h-auto lg:max-h-[85vh] lg:w-full lg:max-w-lg lg:rounded-3xl lg:bg-[#0A0A0A] lg:border lg:border-[#1F1F1F] lg:overflow-hidden">
-            <div className="flex items-center gap-3 px-4 pb-4 border-b border-border" style={{ paddingTop: "max(1rem, calc(env(safe-area-inset-top, 0px) + 0.75rem))" }}>
-              <button
-                type="button"
-                onClick={() => setEditingBodyDate(null)}
-                aria-label="Close body weight editor"
-                className="shrink-0 size-9 flex items-center justify-center rounded-full border border-white/10 text-white/55 hover:text-white hover:border-white/20 transition-colors"
-              >
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-4">
-                  <path d="M18 6L6 18M6 6l12 12" />
-                </svg>
-              </button>
-              <h2 id="edit-weight-title" className="flex-1 font-semibold">Body Weight</h2>
-            </div>
-            <div className="flex-1 overflow-y-auto px-4 py-6 pb-nav lg:pb-6">
-              <LogWeightForm
-                onSave={() => {
-                  setEditingBodyDate(null);
-                  refresh();
-                }}
-                units={units}
-                initialDate={editingBodyDate}
-              />
-            </div>
-          </div>
-        </dialog>
+        <Sheet titleId="edit-weight-title" title="Body weight" closeLabel="Close body weight editor" onClose={() => setEditingBodyDate(null)}>
+          <SheetBody>
+            <LogWeightForm
+              onSave={() => {
+                setEditingBodyDate(null);
+                refresh();
+              }}
+              units={units}
+              initialDate={editingBodyDate}
+            />
+          </SheetBody>
+        </Sheet>
       )}
     </div>
   );

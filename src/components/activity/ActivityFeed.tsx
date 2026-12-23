@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, type ReactNode } from "react";
+import { Segmented } from "@/components/ui/Segmented";
 import { RunCard } from "./RunCard";
 import { WorkoutCard } from "./WorkoutCard";
 import type { Activity, MuscleGroup, Units } from "@/types";
@@ -51,12 +52,8 @@ function workoutHasMuscleGroup(coverage: Partial<Record<MuscleGroup, number>>, m
   return muscles.some((m) => (coverage[m] ?? 0) > 0);
 }
 
-function filterChipClass(active: boolean) {
-  return `min-h-11 px-3 py-2 rounded-md text-xs transition-colors border ${
-    active
-      ? "bg-white/10 border-white/20 text-white"
-      : "border-[#1F1F1F] text-white/60 hover:text-white/80"
-  }`;
+function monthLabel(startTime: string): string {
+  return new Date(startTime).toLocaleDateString("en-US", { month: "long", year: "numeric" });
 }
 
 export function ActivityFeed({ activities, workoutDataMap, dayTypeNames, units }: Props) {
@@ -67,6 +64,8 @@ export function ActivityFeed({ activities, workoutDataMap, dayTypeNames, units }
   const [distanceFilter, setDistanceFilter] = useState<DistanceFilter>("any");
   const [muscleFilter, setMuscleFilter] = useState<string | null>(null); // label from MUSCLE_GROUPS
   const [dayTypeFilter, setDayTypeFilter] = useState<string | null>(null); // day_type_id
+
+  const [showFilters, setShowFilters] = useState(false);
 
   // derive unique day types present in data
   const availableDayTypes = useMemo(() => {
@@ -145,18 +144,21 @@ export function ActivityFeed({ activities, workoutDataMap, dayTypeNames, units }
   const hasWorkoutsInData = activities.some((a) => a.type === "workout");
   const showRunFilterGroup = showRunFilters && hasRunsInData;
   const showWorkoutFilterGroup = showWorkoutFilters && hasWorkoutsInData;
-  const scopedFilterGridClass =
-    showRunFilterGroup && showWorkoutFilterGroup
-      ? "grid gap-3 border-t border-white/8 pt-3 lg:grid-cols-[minmax(14rem,0.8fr)_minmax(0,1.2fr)]"
-      : "grid gap-3 border-t border-white/8 pt-3";
-  const activeFilterCount = [
-    search.trim() !== "",
-    typeFilter !== "all",
+  const scopedFilterCount = [
     distanceFilter !== "any",
     muscleFilter !== null,
     dayTypeFilter !== null,
   ].filter(Boolean).length;
-  const hasActiveFilters = activeFilterCount > 0;
+  const hasActiveFilters = scopedFilterCount > 0 || search.trim() !== "" || typeFilter !== "all";
+
+  // Activities arrive newest first, so consecutive runs of one month are complete groups.
+  const months = filtered.reduce<{ label: string; activities: Activity[] }[]>((groups, activity) => {
+    const label = monthLabel(activity.start_time);
+    const current = groups[groups.length - 1];
+    if (current?.label === label) current.activities.push(activity);
+    else groups.push({ label, activities: [activity] });
+    return groups;
+  }, []);
 
   function clearFilters() {
     setSearch("");
@@ -167,151 +169,133 @@ export function ActivityFeed({ activities, workoutDataMap, dayTypeNames, units }
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <section aria-label="Activity filters" className="card p-3 sm:p-4">
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <label htmlFor="activity-search" className="sr-only">Search activities</label>
-            <input
-              id="activity-search"
-              type="search"
-              placeholder="Search activities…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="min-h-10 w-full flex-1 rounded-lg border border-[#1F1F1F] bg-[#141414] px-3 py-2 text-sm text-white placeholder-white/30 focus:outline-none focus:border-white/20"
+    <div className="flex flex-col gap-5">
+      <section aria-label="Activity filters" className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <label htmlFor="activity-search" className="sr-only">Search activities</label>
+          <input
+            id="activity-search"
+            type="search"
+            placeholder="Search activities"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="field sm:flex-1"
+          />
+          <div className="flex gap-2">
+            <Segmented
+              ariaLabel="Activity type"
+              className="flex-1 sm:flex-none"
+              options={typeOptions}
+              value={typeFilter}
+              onChange={(next) => {
+                setTypeFilter(next);
+                setDistanceFilter("any");
+                setMuscleFilter(null);
+                setDayTypeFilter(null);
+              }}
             />
-            <div className="flex shrink-0 gap-1.5 rounded-lg border border-[#1F1F1F] bg-white/[0.02] p-1" role="group" aria-label="Activity type">
-              {typeOptions.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  aria-pressed={typeFilter === opt.value}
-                  onClick={() => {
-                    setTypeFilter(opt.value);
-                    setDistanceFilter("any");
-                    setMuscleFilter(null);
-                    setDayTypeFilter(null);
-                  }}
-                  className={`min-h-11 flex-1 rounded-md px-3 py-2 text-xs font-medium transition-colors sm:flex-none ${
-                    typeFilter === opt.value ? "bg-white/10 text-white" : "text-white/60 hover:text-white/80"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/8 pt-3">
-            <div className="text-xs text-white/40">
-              Showing <span className="text-white/70">{filtered.length}</span> of {activities.length}
-              {hasActiveFilters && (
-                <span className="ml-2 text-white/30">
-                  {activeFilterCount} {activeFilterCount === 1 ? "filter" : "filters"} active
-                </span>
-              )}
-            </div>
-            {hasActiveFilters && (
+            {(showRunFilterGroup || showWorkoutFilterGroup) && (
               <button
                 type="button"
-                onClick={clearFilters}
-                className="rounded-md px-3 py-2 text-xs text-white/60 transition-colors hover:bg-white/6 hover:text-white/85"
+                aria-expanded={showFilters}
+                aria-controls="activity-scoped-filters"
+                onClick={() => setShowFilters((open) => !open)}
+                className="btn shrink-0 text-sm"
               >
-                Reset
+                Filters{scopedFilterCount > 0 ? ` (${scopedFilterCount})` : ""}
               </button>
             )}
           </div>
-
-          {showRunFilterGroup || showWorkoutFilterGroup ? (
-            <div className={scopedFilterGridClass}>
-              {showRunFilterGroup && (
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-[10px] text-white/35 uppercase tracking-[0.16em]">Run Distance</span>
-                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Distance filter">
-                    {distanceOptions.map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        aria-pressed={distanceFilter === opt.value}
-                        onClick={() => setDistanceFilter(opt.value)}
-                        className={filterChipClass(distanceFilter === opt.value)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {showWorkoutFilterGroup && (
-                <div className="mobile-landscape-stack grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-[10px] text-white/35 uppercase tracking-[0.16em]">Muscle Group</span>
-                    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Muscle group filter">
-                      {MUSCLE_GROUPS.map((g) => (
-                        <button
-                          key={g.label}
-                          type="button"
-                          aria-pressed={muscleFilter === g.label}
-                          onClick={() => setMuscleFilter(muscleFilter === g.label ? null : g.label)}
-                          className={filterChipClass(muscleFilter === g.label)}
-                        >
-                          {g.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  {availableDayTypes.length > 0 && (
-                    <div className="flex flex-col gap-1.5">
-                      <span className="text-[10px] text-white/35 uppercase tracking-[0.16em]">Day Type</span>
-                      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Day type filter">
-                        {availableDayTypes.map(([id, name]) => (
-                          <button
-                            key={id}
-                            type="button"
-                            aria-pressed={dayTypeFilter === id}
-                            onClick={() => setDayTypeFilter(dayTypeFilter === id ? null : id)}
-                            className={filterChipClass(dayTypeFilter === id)}
-                          >
-                            {name}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          ) : null}
         </div>
+
+        {showFilters && (showRunFilterGroup || showWorkoutFilterGroup) && (
+          <div id="activity-scoped-filters" className="card grid gap-4 p-4 lg:grid-cols-3">
+            {showRunFilterGroup && (
+              <FilterGroup label="Run distance">
+                {distanceOptions.map((opt) => (
+                  <FilterChip key={opt.value} active={distanceFilter === opt.value} onClick={() => setDistanceFilter(opt.value)}>
+                    {opt.label}
+                  </FilterChip>
+                ))}
+              </FilterGroup>
+            )}
+            {showWorkoutFilterGroup && (
+              <FilterGroup label="Muscle group">
+                {MUSCLE_GROUPS.map((g) => (
+                  <FilterChip key={g.label} active={muscleFilter === g.label} onClick={() => setMuscleFilter(muscleFilter === g.label ? null : g.label)}>
+                    {g.label}
+                  </FilterChip>
+                ))}
+              </FilterGroup>
+            )}
+            {showWorkoutFilterGroup && availableDayTypes.length > 0 && (
+              <FilterGroup label="Day type">
+                {availableDayTypes.map(([id, name]) => (
+                  <FilterChip key={id} active={dayTypeFilter === id} onClick={() => setDayTypeFilter(dayTypeFilter === id ? null : id)}>
+                    {name}
+                  </FilterChip>
+                ))}
+              </FilterGroup>
+            )}
+          </div>
+        )}
+
+        {hasActiveFilters && (
+          <div className="flex items-center justify-between gap-3 text-sm text-muted">
+            <span aria-live="polite">{filtered.length} of {activities.length} activities</span>
+            <button type="button" onClick={clearFilters} className="font-medium text-accent">
+              Clear filters
+            </button>
+          </div>
+        )}
       </section>
 
-      {/* Results */}
       {filtered.length === 0 ? (
-        <div className="card p-6 text-center">
-          <p className="text-muted text-sm">No activities match your filters.</p>
-        </div>
+        <p className="card p-6 text-center text-sm text-muted">No activities match these filters.</p>
       ) : (
-        <div className="mobile-landscape-stack grid gap-3 lg:grid-cols-2">
-          {filtered.map((activity) => {
-            if (activity.type === "workout") {
-              const wd = workoutDataMap[activity.id] ?? { coverage: {}, exerciseCount: 0, totalVolume: 0 };
-              return (
-                <WorkoutCard
-                  key={activity.id}
-                  activity={activity}
-                  coverage={wd.coverage}
-                  exerciseCount={wd.exerciseCount}
-                  totalVolume={wd.totalVolume}
-                  dayTypeName={activity.day_type_id ? dayTypeNames[activity.day_type_id] : undefined}
-                  units={units}
-                />
-              );
-            }
-            return <RunCard key={activity.id} activity={activity} units={units} />;
-          })}
-        </div>
+        months.map((month) => (
+          <section key={month.label} aria-label={month.label}>
+            <div className="mb-2 flex items-baseline justify-between gap-3 px-1" suppressHydrationWarning>
+              <h2 className="section-title">{month.label}</h2>
+              <span className="text-sm text-muted">{month.activities.length}</span>
+            </div>
+            <div className="card divide-y divide-line overflow-hidden">
+              {month.activities.map((activity) => {
+                if (activity.type !== "workout") return <RunCard key={activity.id} activity={activity} units={units} />;
+                const wd = workoutDataMap[activity.id] ?? { coverage: {}, exerciseCount: 0, totalVolume: 0 };
+                return (
+                  <WorkoutCard
+                    key={activity.id}
+                    activity={activity}
+                    coverage={wd.coverage}
+                    exerciseCount={wd.exerciseCount}
+                    totalVolume={wd.totalVolume}
+                    dayTypeName={activity.day_type_id ? dayTypeNames[activity.day_type_id] : undefined}
+                    units={units}
+                  />
+                );
+              })}
+            </div>
+          </section>
+        ))
       )}
     </div>
+  );
+}
+
+function FilterGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={label}>
+      <div className="mb-2 text-[0.8125rem] text-muted">{label}</div>
+      <div className="flex flex-wrap gap-1.5">{children}</div>
+    </div>
+  );
+}
+
+function FilterChip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" aria-pressed={active} onClick={onClick} className="chip">
+      {children}
+    </button>
   );
 }

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { clearGeminiApiKey, createAccessToken, revokeAccessToken, saveGeminiApiKey, saveNotificationPreferences, saveProfile, saveWeeklyScheduleDay } from "@/app/(tabs)/settings/actions";
 import type { GeminiUsageSummary } from "@/lib/gemini/usage";
+import { Segmented } from "@/components/ui/Segmented";
 import { Select } from "@/components/ui/Select";
 import { MiniHeatmap } from "@/components/heatmap/MiniHeatmap";
 import { ACCENT_COLORS } from "@/lib/accent-colors";
@@ -184,8 +185,8 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-xs font-medium text-muted uppercase tracking-wide">{title}</h2>
+    <section className="flex flex-col gap-2">
+      <h2 className="section-title px-1">{title}</h2>
       {children}
     </section>
   );
@@ -193,9 +194,9 @@ function Section({
 
 function UsageStat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg border border-border bg-white/[0.025] px-2 py-2 text-center">
-      <div className="text-sm font-medium text-white/85">{value}</div>
-      <div className="text-[10px] text-muted uppercase tracking-wide mt-0.5">{label}</div>
+    <div className="min-w-0">
+      <div className="text-xs text-muted">{label}</div>
+      <div className="figure mt-0.5 text-lg">{value}</div>
     </div>
   );
 }
@@ -214,18 +215,19 @@ function NotificationToggle({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-stretch gap-3 rounded-xl border border-border bg-white/[0.025] px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-      <label className="flex min-w-0 items-center gap-2 text-sm">
+    <div className="py-3 first:pt-0 last:pb-0">
+      <label className="flex items-center justify-between gap-4 text-[0.9375rem]">
+        <span className={disabled ? "text-faint" : "text-white"}>{label}</span>
         <input
           type="checkbox"
+          role="switch"
           checked={checked}
           disabled={disabled}
           onChange={(e) => onChange(e.target.checked)}
-          className="size-4 accent-[var(--accent)] disabled:opacity-40"
+          className="switch"
         />
-        <span className={disabled ? "text-white/45" : "text-white/80"}>{label}</span>
       </label>
-      {children && <div className="w-full shrink-0 sm:w-auto">{children}</div>}
+      {children && checked && !disabled && <div className="mt-2">{children}</div>}
     </div>
   );
 }
@@ -493,7 +495,7 @@ function ZoneBoundaryBar({
           ref={barRef}
           data-zone-boundary-bar
           aria-label={ariaLabel}
-          className="absolute inset-x-0 flex overflow-hidden rounded-full border border-white/10 bg-white/[0.04]"
+          className="absolute inset-x-0 flex overflow-hidden rounded-full bg-fill"
           style={{ top: barTop, height: barHeight }}
         >
           {segments.map((segment, index) => (
@@ -502,7 +504,7 @@ function ZoneBoundaryBar({
               style={{ width: `${Math.max(0, edges[index + 1] - edges[index])}%` }}
               className={`flex min-w-0 shrink-0 items-center justify-center px-1 ${segment.colorClass}`}
             >
-              <span className="truncate text-[10px] font-semibold text-white/90">{segment.label}</span>
+              <span className="truncate text-xs font-semibold text-soft">{segment.label}</span>
             </div>
           ))}
         </div>
@@ -525,7 +527,7 @@ function ZoneBoundaryBar({
                   top: lineTop,
                   height: lineHeight,
                 }}
-                className="pointer-events-none absolute z-0 w-px -translate-x-1/2 bg-white/20"
+                className="pointer-events-none absolute z-0 w-px -translate-x-1/2 bg-fill-strong"
               />
               <button
                 type="button"
@@ -543,11 +545,11 @@ function ZoneBoundaryBar({
                   left: `clamp(2.375rem, ${positions[index]}%, calc(100% - 2.375rem))`,
                   top: handleTop,
                 }}
-                className={`absolute z-10 flex h-8 w-[4.75rem] -translate-x-1/2 items-center justify-between gap-1 rounded-full border bg-black/85 px-2 text-left shadow-lg transition-colors disabled:pointer-events-none ${
-                  isDragging ? "border-accent" : "border-white/15 hover:border-white/35"
+                className={`absolute z-10 flex h-8 w-[4.75rem] -translate-x-1/2 items-center justify-between gap-1 rounded-full border bg-raised px-2 text-left transition-colors disabled:pointer-events-none ${
+                  isDragging ? "border-accent" : "border-line hover:border-line"
                 }`}
               >
-                <span className="text-[10px] font-semibold text-white/55">{segments[index].label}-{index + 2}</span>
+                <span className="text-xs font-semibold text-muted">{segments[index].label}-{index + 2}</span>
                 <span className="text-xs font-semibold text-white">{compactFormatValue(boundary)}</span>
               </button>
             </div>
@@ -555,7 +557,7 @@ function ZoneBoundaryBar({
         })}
       </div>
 
-      <div className={`flex justify-between px-1 text-[10px] font-medium uppercase tracking-[0.14em] text-muted ${disabled ? "opacity-50" : ""}`}>
+      <div className={`flex justify-between px-1 text-xs text-muted ${disabled ? "opacity-50" : ""}`}>
         <span>{startLabel}</span>
         <span>{endLabel}</span>
       </div>
@@ -565,9 +567,9 @@ function ZoneBoundaryBar({
           <div key={`${ariaLabel}-${segment.label}-summary`} className="min-w-0">
             <div className="flex min-w-0 items-center gap-1.5">
               <span className={`h-2 w-2 shrink-0 rounded-full ${segment.colorClass}`} />
-              <span className="truncate text-[11px] font-medium text-white/80">{segment.label}</span>
+              <span className="truncate text-xs font-medium text-soft">{segment.label}</span>
             </div>
-            <div className="mt-0.5 truncate text-[11px] text-muted">{segment.detail}</div>
+            <div className="mt-0.5 truncate text-xs text-muted">{segment.detail}</div>
           </div>
         ))}
       </div>
@@ -681,26 +683,26 @@ function ZoneSuggestionDetail({
       <p>{formatConfidence(confidence)}. {summary}</p>
       <dl className="grid gap-1">
         <div className="grid gap-0.5">
-          <dt className="text-[10px] font-medium uppercase tracking-[0.14em] text-white/45">Current dividers</dt>
-          <dd className="font-medium text-white/80">{currentLabel}</dd>
+          <dt className="text-xs font-medium text-faint">Current dividers</dt>
+          <dd className="font-medium text-soft">{currentLabel}</dd>
         </div>
         <div className="grid gap-0.5">
-          <dt className="text-[10px] font-medium uppercase tracking-[0.14em] text-white/45">Suggested dividers</dt>
-          <dd className="font-medium text-white/90">{suggestedLabel}</dd>
+          <dt className="text-xs font-medium text-faint">Suggested dividers</dt>
+          <dd className="font-medium text-soft">{suggestedLabel}</dd>
         </div>
       </dl>
       {changes.length > 0 && (
         <div className="grid gap-1">
           {changes.map((change) => (
             <div key={change.label} className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-              <span className="font-medium text-white/75">{change.label}</span>
+              <span className="font-medium text-soft">{change.label}</span>
               <span>{change.current} to {change.suggested}</span>
-              <span className="text-white/45">({change.delta})</span>
+              <span className="text-faint">({change.delta})</span>
             </div>
           ))}
         </div>
       )}
-      <p className="text-white/50">{basis}</p>
+      <p className="text-muted">{basis}</p>
     </div>
   );
 }
@@ -717,15 +719,15 @@ function ZoneSuggestionBox({
   onIgnore: () => void;
 }) {
   return (
-    <div className="rounded-lg border border-accent/30 bg-accent/10 p-3">
-      <div className="text-xs font-medium text-white/85">Suggested update</div>
-      <div className="mt-1 text-xs leading-relaxed text-white/60">{detail}</div>
+    <div className="rounded-xl bg-accent-fill p-4">
+      <div className="text-xs font-medium text-soft">Suggested update</div>
+      <div className="mt-1 text-xs leading-relaxed text-muted">{detail}</div>
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
         <button
           type="button"
           onClick={onAccept}
           disabled={disabled}
-          className="rounded-lg bg-accent px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+          className="btn btn-primary btn-sm"
         >
           Accept
         </button>
@@ -733,7 +735,7 @@ function ZoneSuggestionBox({
           type="button"
           onClick={onIgnore}
           disabled={disabled}
-          className="rounded-lg border border-border px-3 py-2 text-xs text-muted transition-colors hover:text-white disabled:opacity-50"
+          className="btn btn-sm"
         >
           Ignore
         </button>
@@ -1008,17 +1010,16 @@ function HRZonesSettings({
   }
 
   return (
-    <div className="card p-4 flex flex-col gap-4">
+    <div className="card p-5 flex flex-col gap-4">
       <div>
-        <div className="font-medium text-sm">Heart-rate zones</div>
-        <div className="text-xs text-muted mt-0.5">
-          {loading ? "Loading zones..." : sourceDescription(source, stravaConnected, previewMaxHeartRate)}
+        <div className="text-[0.9375rem] font-medium">Heart-rate zones</div>
+        <div className="mt-0.5 text-[0.8125rem] leading-relaxed text-muted">
+          {loading ? "Loading zones…" : sourceDescription(source, stravaConnected, previewMaxHeartRate)}
         </div>
       </div>
 
-      <div className="grid gap-2">
-        <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-muted">Method</div>
-        <div className="grid grid-cols-3 gap-2">
+      <div>
+        <div className="flex gap-0.5 rounded-xl bg-fill p-1" role="group" aria-label="Heart-rate zone method">
           {([
             ["strava", "Strava"],
             ["max_hr", "Max HR"],
@@ -1029,11 +1030,10 @@ function HRZonesSettings({
               type="button"
               onClick={() => previewMethod(value)}
               disabled={loading || saving || (value === "strava" && !stravaConnected)}
-              className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors disabled:opacity-45 ${
-                method === value
-                  ? "border-accent bg-accent/15 text-white"
-                  : "border-border text-muted hover:text-white"
-              }`}
+              aria-pressed={method === value}
+                className={`min-h-9 flex-1 rounded-[0.5rem] px-3 text-sm font-medium transition-colors disabled:opacity-45 ${
+                  method === value ? "bg-fill-strong text-white" : "text-muted hover:text-white"
+                }`}
             >
               {label}
             </button>
@@ -1062,7 +1062,7 @@ function HRZonesSettings({
               setMessage(null);
               setError(null);
             }}
-            className="min-w-0 rounded-lg border border-border bg-white/[0.03] px-3 py-2 text-sm text-white disabled:opacity-50"
+            className="field min-w-0"
           />
         </label>
       )}
@@ -1113,7 +1113,7 @@ function HRZonesSettings({
       )}
 
       {(message || error) && (
-        <div className={`text-xs ${error ? "text-red-400" : "text-green-400"}`}>
+        <div className={`text-xs ${error ? "text-bad" : "text-good"}`}>
           {error ?? message}
         </div>
       )}
@@ -1123,16 +1123,16 @@ function HRZonesSettings({
           type="button"
           onClick={() => void saveHeartRateSettings()}
           disabled={loading || saving}
-          className="rounded-lg bg-accent px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+          className="btn btn-primary btn-sm"
         >
-          {saving ? "Saving..." : hasUnsavedChanges ? "Save changes" : "Save settings"}
+          {saving ? "Saving…" : hasUnsavedChanges ? "Save changes" : "Save settings"}
         </button>
         {method === "strava" && (
           <button
             type="button"
             onClick={() => void loadZones("strava", false)}
             disabled={loading || saving || !stravaConnected}
-            className="rounded-lg border border-border px-3 py-2 text-xs text-muted transition-colors hover:text-white disabled:opacity-50"
+            className="btn btn-sm"
           >
             Refresh Strava zones
           </button>
@@ -1325,17 +1325,16 @@ function PaceZonesSettings({
   }
 
   return (
-    <div className="card p-4 flex flex-col gap-4">
+    <div className="card p-5 flex flex-col gap-4">
       <div>
-        <div className="font-medium text-sm">Pace zones</div>
-        <div className="text-xs text-muted mt-0.5">
-          {loading ? "Loading zones..." : `${paceSourceDescription(mode)} Values are shown as ${paceUnit}.`}
+        <div className="text-[0.9375rem] font-medium">Pace zones</div>
+        <div className="mt-0.5 text-[0.8125rem] leading-relaxed text-muted">
+          {loading ? "Loading zones…" : `${paceSourceDescription(mode)} Values are shown as ${paceUnit}.`}
         </div>
       </div>
 
-      <div className="grid gap-2">
-        <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-muted">Mode</div>
-        <div className="grid grid-cols-2 gap-2">
+      <div>
+        <div className="flex gap-0.5 rounded-xl bg-fill p-1" role="group" aria-label="Pace zone mode">
           {([
             ["default", "Default"],
             ["custom", "Custom"],
@@ -1345,11 +1344,10 @@ function PaceZonesSettings({
               type="button"
               onClick={() => previewMode(value)}
               disabled={loading || saving}
-              className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors disabled:opacity-45 ${
-                mode === value
-                  ? "border-accent bg-accent/15 text-white"
-                  : "border-border text-muted hover:text-white"
-              }`}
+              aria-pressed={mode === value}
+                className={`min-h-9 flex-1 rounded-[0.5rem] px-3 text-sm font-medium transition-colors disabled:opacity-45 ${
+                  mode === value ? "bg-fill-strong text-white" : "text-muted hover:text-white"
+                }`}
             >
               {label}
             </button>
@@ -1403,7 +1401,7 @@ function PaceZonesSettings({
       )}
 
       {(message || error) && (
-        <div className={`text-xs ${error ? "text-red-400" : "text-green-400"}`}>
+        <div className={`text-xs ${error ? "text-bad" : "text-good"}`}>
           {error ?? message}
         </div>
       )}
@@ -1413,9 +1411,9 @@ function PaceZonesSettings({
           type="button"
           onClick={() => void savePaceSettings()}
           disabled={loading || saving}
-          className="rounded-lg bg-accent px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+          className="btn btn-primary btn-sm"
         >
-          {saving ? "Saving..." : hasUnsavedChanges ? "Save changes" : "Save settings"}
+          {saving ? "Saving…" : hasUnsavedChanges ? "Save changes" : "Save settings"}
         </button>
       </div>
     </div>
@@ -2129,12 +2127,12 @@ export function SettingsClient({
       {(stravaStatus.connected || stravaStatus.error || saved || saveError) && (
         <div className="flex flex-col gap-3">
           {stravaStatus.connected && (
-            <div className="px-4 py-2.5 bg-green-900/30 border border-green-700/40 rounded-lg text-sm text-green-400">
+            <div className="rounded-xl bg-good-fill px-4 py-3 text-sm text-good">
               Strava connected.
             </div>
           )}
           {stravaStatus.error && (
-            <div className="px-4 py-2.5 bg-red-900/30 border border-red-700/40 rounded-lg text-sm text-red-400">
+            <div className="rounded-xl bg-bad-fill px-4 py-3 text-sm text-bad">
               {getStravaStatusError(stravaStatus.error)}
               {stravaStatus.detail && (
                 <span className="block text-xs opacity-70 mt-1">({stravaStatus.detail})</span>
@@ -2142,36 +2140,37 @@ export function SettingsClient({
             </div>
           )}
           {saved && (
-            <div className="px-4 py-2.5 bg-green-900/30 border border-green-700/40 rounded-lg text-sm text-green-400">
+            <div className="rounded-xl bg-good-fill px-4 py-3 text-sm text-good">
               Settings saved.
             </div>
           )}
           {saveError && (
-            <div className="px-4 py-2.5 bg-red-900/30 border border-red-700/40 rounded-lg text-sm text-red-400">
+            <div className="rounded-xl bg-bad-fill px-4 py-3 text-sm text-bad">
               {saveError}
             </div>
           )}
         </div>
       )}
 
-      <div className="mobile-landscape-stack grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
-        <div className="flex min-w-0 flex-col gap-5">
-          <Section title="Weekly Schedule">
-          <div className="card overflow-hidden divide-y divide-border">
-            <div className="hidden xl:grid grid-cols-[minmax(7rem,1fr)_minmax(9rem,10rem)_minmax(9rem,10rem)] items-center px-4 py-2 gap-4">
-              <span className="text-xs text-muted" />
-              <span className="text-xs text-muted text-center">Workout</span>
-              <span className="text-xs text-muted text-center">Cardio</span>
+      <div className="mobile-landscape-stack grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
+        <div className="flex min-w-0 flex-col gap-6">
+          <Section title="Weekly schedule">
+          <div className="card px-4 py-3 sm:px-5">
+            <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)] gap-2 pb-1 text-[0.8125rem] text-muted sm:grid-cols-[minmax(6rem,1fr)_minmax(0,11rem)_minmax(0,11rem)] sm:gap-3" aria-hidden="true">
+              <span />
+              <span className="px-3">Workout</span>
+              <span className="px-3">Cardio</span>
             </div>
             {DAY_DISPLAY_ORDER.map((dayIdx) => (
               <div
                 key={`schedule-day-${dayIdx}`}
-                className="flex flex-col gap-3 px-4 py-3 xl:grid xl:grid-cols-[minmax(7rem,1fr)_minmax(9rem,10rem)_minmax(9rem,10rem)] xl:items-center xl:gap-4"
+                className="grid grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 py-1 sm:grid-cols-[minmax(6rem,1fr)_minmax(0,11rem)_minmax(0,11rem)] sm:gap-3"
               >
-                <span className="text-sm font-medium">{DAY_NAMES[dayIdx]}</span>
-                <div className="grid grid-cols-2 gap-3 xl:contents">
-                  <div className="flex min-w-0 flex-col gap-1.5 xl:w-auto">
-                    <span className="text-[10px] uppercase tracking-[0.16em] text-muted xl:hidden">Workout</span>
+                <span className="text-[0.9375rem] font-medium">
+                  {DAY_NAMES[dayIdx].slice(0, 3)}<span className="hidden sm:inline">{DAY_NAMES[dayIdx].slice(3)}</span>
+                </span>
+                <div className="contents">
+                  <div className="min-w-0">
                     <Select
                       value={getWorkoutSelection(dayIdx)}
                       options={strengthTypes.map((dt) => ({ value: dt.id, label: dt.name }))}
@@ -2183,8 +2182,7 @@ export function SettingsClient({
                       }}
                     />
                   </div>
-                  <div className="flex min-w-0 flex-col gap-1.5 xl:w-auto">
-                    <span className="text-[10px] uppercase tracking-[0.16em] text-muted xl:hidden">Cardio</span>
+                  <div className="min-w-0">
                     <Select
                       value={getCardioSelection(dayIdx)}
                       options={runTypes.map((dt) => ({ value: dt.id, label: dt.name }))}
@@ -2202,30 +2200,21 @@ export function SettingsClient({
           </div>
 
           <div className="flex flex-col gap-3">
-            <div className="grid grid-cols-[max-content_max-content] justify-center gap-x-8 gap-y-1 px-1 text-xs text-muted sm:flex sm:flex-wrap sm:items-center sm:justify-start sm:gap-x-0 sm:text-sm">
-              {[
-                { label: "strength days", value: weeklyPlan.strengthDays },
-                { label: "cardio days", value: weeklyPlan.cardioDays },
-                { label: "active days", value: weeklyPlan.activeDays },
-                { label: "full rest days", value: weeklyPlan.fullRestDays },
-              ].map((item) => (
-                <span key={item.label} className="whitespace-nowrap sm:border-l sm:border-border sm:px-3 sm:first:border-l-0 sm:first:pl-0">
-                  <span className="font-medium text-white">{item.value}</span> {item.label}
-                </span>
-              ))}
-            </div>
-            <div className="card p-4 flex items-center gap-4 lg:items-start">
+            <div className="card p-5 flex items-center gap-4 lg:items-start">
               <MiniHeatmap coverage={weeklyPlan.muscleCoverage} />
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium">Muscle focus</div>
+                <div className="text-[0.9375rem] font-medium">What this trains</div>
+                <div className="mt-0.5 text-[0.8125rem] text-muted">
+                  {weeklyPlan.strengthDays} strength, {weeklyPlan.cardioDays} cardio, {weeklyPlan.fullRestDays} full rest
+                </div>
                 {focusedMuscles.length > 0 ? (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {focusedMuscles.map(({ muscle, count }) => (
                       <span
                         key={muscle}
-                        className="rounded-full border border-border bg-white/[0.03] px-2 py-1 text-[11px] text-white/70"
+                        className="rounded-full bg-fill px-2.5 py-1 text-xs text-soft"
                       >
-                        {muscleLabel(muscle)} {count}x
+                        {muscleLabel(muscle)} ×{count}
                       </span>
                     ))}
                   </div>
@@ -2237,7 +2226,7 @@ export function SettingsClient({
           </div>
           </Section>
 
-          <Section title="Heart Rate">
+          <Section title="Heart rate">
             <HRZonesSettings
               initialZones={profile?.hr_zones}
               initialMethod={profile?.hr_zone_method}
@@ -2258,13 +2247,13 @@ export function SettingsClient({
           </Section>
         </div>
 
-        <div className="flex min-w-0 flex-col gap-5">
+        <div className="flex min-w-0 flex-col gap-6">
           <div className="order-3 xl:order-1">
             <Section title="Profile">
-              <div className="card p-4 flex flex-col gap-3">
+              <div className="card p-5 flex flex-col gap-3">
                 <div>
-                  <div className="font-medium text-sm">Display name</div>
-                  <div className="text-xs text-muted mt-0.5">
+                  <div className="text-[0.9375rem] font-medium">Display name</div>
+                  <div className="mt-0.5 text-[0.8125rem] leading-relaxed text-muted">
                     Leave blank to use your Google account name automatically.
                   </div>
                 </div>
@@ -2276,13 +2265,13 @@ export function SettingsClient({
                     value={displayNameDraft}
                     onChange={(e) => setDisplayNameDraft(e.target.value)}
                     placeholder="Use Google name"
-                    className="min-w-0 flex-1 rounded-xl border border-border bg-white/[0.03] px-3 py-2 text-sm text-white placeholder:text-white/25 focus:border-border-strong focus:outline-none"
+                    className="field min-w-0 flex-1"
                   />
                   <button
                     type="button"
                     onClick={() => void handleDisplayNameSave()}
                     disabled={saving || displayNameDraft.trim() === displayName}
-                    className="rounded-xl border border-border px-3 py-2 text-sm text-white/80 transition-colors hover:border-border-strong hover:text-white disabled:opacity-50"
+                    className="btn"
                   >
                     Save
                   </button>
@@ -2293,31 +2282,25 @@ export function SettingsClient({
 
           <div className="order-4 xl:order-2">
             <Section title="Preferences">
-              <div className="card p-4 flex flex-col gap-5">
+              <div className="card p-5 flex flex-col gap-5">
                 <div className="flex flex-col gap-3">
-                  <div className="font-medium text-sm">Units</div>
-                  <div className="grid grid-cols-2 gap-2" role="group" aria-label="Units">
-                    {(["metric", "imperial"] as const).map((u) => (
-                      <button
-                        key={u}
-                        type="button"
-                        aria-pressed={units === u}
-                        onClick={() => void handleUnitsChange(u)}
-                        disabled={saving}
-                        className={`py-2 rounded-lg text-sm font-medium border transition-colors capitalize ${
-                          units === u ? "border-accent text-accent" : "border-border text-muted"
-                        } disabled:opacity-50`}
-                      >
-                        {u}
-                      </button>
-                    ))}
-                  </div>
+                  <div className="text-[0.9375rem] font-medium">Units</div>
+                  <Segmented
+                    ariaLabel="Units"
+                    options={[
+                      { value: "metric", label: "Metric" },
+                      { value: "imperial", label: "Imperial" },
+                    ]}
+                    value={units}
+                    onChange={(next) => void handleUnitsChange(next)}
+                    disabled={saving}
+                  />
                 </div>
 
-                <div className="h-px bg-border" />
+                <div className="-mx-5 h-px bg-line" />
 
                 <div className="flex flex-col gap-3">
-                  <div className="font-medium text-sm">Accent color</div>
+                  <div className="text-[0.9375rem] font-medium">Accent color</div>
                   <div className="flex flex-wrap gap-3" role="group" aria-label="Accent color">
                     {ACCENT_COLORS.map((c) => (
                       <button
@@ -2328,8 +2311,8 @@ export function SettingsClient({
                         onClick={() => void handleAccentChange(c.value)}
                         disabled={saving}
                         style={{ background: c.hex }}
-                        className={`w-10 h-10 rounded-full border-2 transition-all ${
-                          accent === c.value ? "border-white scale-110" : "border-transparent"
+                        className={`h-10 w-10 rounded-full transition-shadow ${
+                          accent === c.value ? "ring-2 ring-white ring-offset-[3px] ring-offset-[#151515]" : ""
                         } disabled:opacity-50`}
                         title={c.label}
                       />
@@ -2342,13 +2325,13 @@ export function SettingsClient({
 
           <div className="order-5 xl:order-3">
             <Section title="Notifications">
-              <div className="card p-4 flex flex-col gap-4">
+              <div className="card p-5 flex flex-col gap-4">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <div className="font-medium text-sm">
+                    <div className="text-[0.9375rem] font-medium">
                       {notificationPrefs.enabled ? "Enabled" : "Disabled"}
                     </div>
-                    <div className="text-xs text-muted mt-0.5">
+                    <div className="mt-0.5 text-[0.8125rem] leading-relaxed text-muted">
                       {notificationSubscriptionCount > 0
                         ? `${notificationSubscriptionCount} device${notificationSubscriptionCount === 1 ? "" : "s"} subscribed`
                         : notificationStatus.checked && !notificationStatus.supported
@@ -2361,7 +2344,7 @@ export function SettingsClient({
                       type="button"
                       onClick={() => void disableNotifications()}
                       disabled={notificationStatus.saving}
-                      className="text-xs text-red-400 border border-red-400/30 rounded-lg px-3 py-2 disabled:opacity-50"
+                      className="btn btn-danger btn-sm"
                     >
                       {notificationStatus.saving ? "Saving…" : "Disable"}
                     </button>
@@ -2370,7 +2353,7 @@ export function SettingsClient({
                       type="button"
                       onClick={() => void enableNotifications()}
                       disabled={notificationStatus.saving || !notificationStatus.supported}
-                      className="text-xs bg-accent text-white rounded-lg px-3 py-2 font-medium disabled:opacity-50"
+                      className="btn btn-primary btn-sm"
                     >
                       {notificationStatus.saving ? "Enabling…" : "Enable"}
                     </button>
@@ -2378,14 +2361,14 @@ export function SettingsClient({
                 </div>
 
                 {(notificationStatus.message || notificationStatus.error) && (
-                  <div className={`text-xs ${notificationStatus.error ? "text-red-400" : "text-green-400"}`}>
+                  <div className={`text-xs ${notificationStatus.error ? "text-bad" : "text-good"}`}>
                     {notificationStatus.error ?? notificationStatus.message}
                   </div>
                 )}
 
-                <div className="h-px bg-border" />
+                <div className="-mx-5 h-px bg-line" />
 
-                <div className="flex flex-col gap-3">
+                <div className="divide-y divide-line">
                   <NotificationToggle
                     label="Today’s plan"
                     checked={notificationPrefs.today_plan_enabled}
@@ -2398,7 +2381,7 @@ export function SettingsClient({
                       value={notificationPrefs.today_plan_time}
                       disabled={!notificationPrefs.enabled || !notificationPrefs.today_plan_enabled || notificationStatus.saving}
                       onChange={(e) => void persistNotificationPatch({ today_plan_time: e.target.value })}
-                      className="rounded-lg border border-border bg-white/[0.03] px-2 py-1.5 text-xs text-white disabled:opacity-40"
+                      className="field"
                     />
                   </NotificationToggle>
 
@@ -2421,7 +2404,7 @@ export function SettingsClient({
                       value={notificationPrefs.plan_nudge_time}
                       disabled={!notificationPrefs.enabled || !notificationPrefs.plan_nudge_enabled || notificationStatus.saving}
                       onChange={(e) => void persistNotificationPatch({ plan_nudge_time: e.target.value })}
-                      className="rounded-lg border border-border bg-white/[0.03] px-2 py-1.5 text-xs text-white disabled:opacity-40"
+                      className="field"
                     />
                   </NotificationToggle>
 
@@ -2436,7 +2419,7 @@ export function SettingsClient({
                         value={notificationPrefs.weekly_review_day}
                         disabled={!notificationPrefs.enabled || !notificationPrefs.weekly_review_enabled || notificationStatus.saving}
                         onChange={(e) => void persistNotificationPatch({ weekly_review_day: Number(e.target.value) })}
-                        className="rounded-lg border border-border bg-[#0A0A0A] px-2 py-1.5 text-xs text-white disabled:opacity-40"
+                        className="field"
                       >
                         {NOTIFICATION_DAYS.map((day) => (
                           <option key={day.value} value={day.value}>{day.label}</option>
@@ -2448,7 +2431,7 @@ export function SettingsClient({
                         value={notificationPrefs.weekly_review_time}
                         disabled={!notificationPrefs.enabled || !notificationPrefs.weekly_review_enabled || notificationStatus.saving}
                         onChange={(e) => void persistNotificationPatch({ weekly_review_time: e.target.value })}
-                        className="rounded-lg border border-border bg-white/[0.03] px-2 py-1.5 text-xs text-white disabled:opacity-40"
+                        className="field"
                       />
                     </div>
                   </NotificationToggle>
@@ -2464,7 +2447,7 @@ export function SettingsClient({
                         value={notificationPrefs.coach_insight_day}
                         disabled={!notificationPrefs.enabled || !notificationPrefs.coach_insight_enabled || notificationStatus.saving}
                         onChange={(e) => void persistNotificationPatch({ coach_insight_day: Number(e.target.value) })}
-                        className="rounded-lg border border-border bg-[#0A0A0A] px-2 py-1.5 text-xs text-white disabled:opacity-40"
+                        className="field"
                       >
                         {NOTIFICATION_DAYS.map((day) => (
                           <option key={day.value} value={day.value}>{day.label}</option>
@@ -2476,7 +2459,7 @@ export function SettingsClient({
                         value={notificationPrefs.coach_insight_time}
                         disabled={!notificationPrefs.enabled || !notificationPrefs.coach_insight_enabled || notificationStatus.saving}
                         onChange={(e) => void persistNotificationPatch({ coach_insight_time: e.target.value })}
-                        className="rounded-lg border border-border bg-white/[0.03] px-2 py-1.5 text-xs text-white disabled:opacity-40"
+                        className="field"
                       />
                     </div>
                   </NotificationToggle>
@@ -2487,14 +2470,14 @@ export function SettingsClient({
 
           <div className="order-1 xl:order-4">
             <Section title="Strava">
-              <div className="card p-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between xl:flex-col xl:items-stretch">
+              <div className="card p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between xl:flex-col xl:items-stretch">
                 <div>
-                  <div className="font-medium text-sm">
+                  <div className="text-[0.9375rem] font-medium">
                     {stravaConnected ? "Connected" : "Not connected"}
                   </div>
-                  <div className="text-xs text-muted mt-0.5">
+                  <div className="mt-0.5 text-[0.8125rem] leading-relaxed text-muted">
                     {stravaConnected
-                      ? "Activities sync automatically via webhook"
+                      ? "Activities sync automatically"
                       : "Connect to sync runs automatically"}
                   </div>
                 </div>
@@ -2503,14 +2486,14 @@ export function SettingsClient({
                     type="button"
                     onClick={handleDisconnectStrava}
                     disabled={disconnecting}
-                    className="text-xs text-red-400 border border-red-400/30 rounded-lg px-3 py-2 disabled:opacity-50"
+                    className="btn btn-danger btn-sm"
                   >
                     {disconnecting ? "Disconnecting…" : "Disconnect"}
                   </button>
                 ) : (
                   <Link
                     href="/api/strava/connect"
-                    className="text-center text-xs bg-[#FC4C02] text-white rounded-lg px-3 py-2 font-medium"
+                    className="btn !bg-[#FC4C02]"
                   >
                     Connect Strava
                   </Link>
@@ -2520,15 +2503,15 @@ export function SettingsClient({
           </div>
 
           <div className="order-2 xl:order-5">
-            <Section title="AI Summaries">
-              <div className="card p-4 flex flex-col gap-3">
+            <Section title="AI summaries">
+              <div className="card p-5 flex flex-col gap-3">
                 <div>
-                  <div className="font-medium text-sm">
+                  <div className="text-[0.9375rem] font-medium">
                     {geminiKeySet ? "Connected" : "Not connected"}
                   </div>
-                  <div className="text-xs text-muted mt-0.5">
+                  <div className="mt-0.5 text-[0.8125rem] leading-relaxed text-muted">
                     {geminiKeySet
-                      ? "Used only for your own AI run, workout, and weekly summaries — never shared."
+                      ? "Used only for your own AI run, workout, and weekly summaries. Never shared."
                       : "Add a free Gemini API key to enable AI-generated summaries."}
                   </div>
                 </div>
@@ -2553,7 +2536,7 @@ export function SettingsClient({
                     type="button"
                     onClick={handleClearGeminiKey}
                     disabled={geminiKeyStatus.saving}
-                    className="w-full border border-red-400/30 py-3 rounded-lg text-sm text-red-400 hover:border-red-400/60 transition-colors disabled:opacity-50"
+                    className="btn btn-danger w-full"
                   >
                     {geminiKeyStatus.saving ? "Removing…" : "Remove key"}
                   </button>
@@ -2565,20 +2548,20 @@ export function SettingsClient({
                       onChange={(e) => setGeminiKeyDraft(e.target.value)}
                       placeholder="Gemini API key"
                       autoComplete="off"
-                      className="w-full rounded-lg border border-border bg-white/[0.03] px-3 py-2 text-sm text-white placeholder:text-white/30"
+                      className="field"
                     />
                     <button
                       type="button"
                       onClick={handleSaveGeminiKey}
                       disabled={geminiKeyStatus.saving || !geminiKeyDraft.trim()}
-                      className="w-full border border-border py-3 rounded-lg text-sm text-muted hover:text-white transition-colors disabled:opacity-50"
+                      className="btn w-full"
                     >
                       {geminiKeyStatus.saving ? "Saving…" : "Save key"}
                     </button>
                   </div>
                 )}
                 {geminiKeyStatus.error && (
-                  <div className="text-xs text-red-400">{geminiKeyStatus.error}</div>
+                  <div className="text-xs text-bad">{geminiKeyStatus.error}</div>
                 )}
                 <Link
                   href="https://aistudio.google.com/apikey"
@@ -2593,11 +2576,11 @@ export function SettingsClient({
           </div>
 
           <div className="order-3 xl:order-6">
-            <Section title="Data & Storage">
-              <div className="card p-4 flex flex-col gap-3">
+            <Section title="Data and storage">
+              <div className="card p-5 flex flex-col gap-3">
                 <div>
-                  <div className="font-medium text-sm">Export</div>
-                  <div className="text-xs text-muted mt-0.5">
+                  <div className="text-[0.9375rem] font-medium">Export</div>
+                  <div className="mt-0.5 text-[0.8125rem] leading-relaxed text-muted">
                     Includes profile preferences, schedule, overrides, planned slots, day types, activities, sets, and check-ins.
                   </div>
                 </div>
@@ -2606,7 +2589,7 @@ export function SettingsClient({
                     type="button"
                     onClick={() => void exportData("json")}
                     disabled={!!portableStatus.exporting || !!portableStatus.importing}
-                    className="w-full border border-border py-3 rounded-lg text-sm text-muted hover:text-white transition-colors disabled:opacity-50"
+                    className="btn w-full"
                   >
                     {portableStatus.exporting === "json" ? "Exporting…" : "Export JSON"}
                   </button>
@@ -2614,22 +2597,22 @@ export function SettingsClient({
                     type="button"
                     onClick={() => void exportData("csv")}
                     disabled={!!portableStatus.exporting || !!portableStatus.importing}
-                    className="w-full border border-border py-3 rounded-lg text-sm text-muted hover:text-white transition-colors disabled:opacity-50"
+                    className="btn w-full"
                   >
                     {portableStatus.exporting === "csv" ? "Exporting…" : "Export CSV"}
                   </button>
                 </div>
 
-                <div className="h-px bg-border" />
+                <div className="-mx-5 h-px bg-line" />
 
                 <div>
-                  <div className="font-medium text-sm">Import</div>
-                  <div className="text-xs text-muted mt-0.5">
+                  <div className="text-[0.9375rem] font-medium">Import</div>
+                  <div className="mt-0.5 text-[0.8125rem] leading-relaxed text-muted">
                     Merges an Axis JSON or CSV export into this account.
                   </div>
                 </div>
                 {(portableStatus.message || portableStatus.error) && (
-                  <div className={`text-xs ${portableStatus.error ? "text-red-400" : "text-green-400"}`}>
+                  <div className={`text-xs ${portableStatus.error ? "text-bad" : "text-good"}`}>
                     {portableStatus.error ?? portableStatus.message}
                   </div>
                 )}
@@ -2638,7 +2621,7 @@ export function SettingsClient({
                     type="button"
                     onClick={() => jsonImportInputRef.current?.click()}
                     disabled={!!portableStatus.exporting || !!portableStatus.importing}
-                    className="w-full border border-border py-3 rounded-lg text-sm text-muted hover:text-white transition-colors disabled:opacity-50"
+                    className="btn w-full"
                   >
                     {portableStatus.importing === "json" ? "Importing…" : "Import JSON"}
                   </button>
@@ -2646,7 +2629,7 @@ export function SettingsClient({
                     type="button"
                     onClick={() => csvImportInputRef.current?.click()}
                     disabled={!!portableStatus.exporting || !!portableStatus.importing}
-                    className="w-full border border-border py-3 rounded-lg text-sm text-muted hover:text-white transition-colors disabled:opacity-50"
+                    className="btn w-full"
                   >
                     {portableStatus.importing === "csv" ? "Importing…" : "Import CSV"}
                   </button>
@@ -2676,16 +2659,16 @@ export function SettingsClient({
                   }}
                 />
 
-                <div className="h-px bg-border" />
+                <div className="-mx-5 h-px bg-line" />
 
                 <div>
-                  <div className="font-medium text-sm">Offline storage</div>
-                  <div className="text-xs text-muted mt-0.5">
+                  <div className="text-[0.9375rem] font-medium">Offline storage</div>
+                  <div className="mt-0.5 text-[0.8125rem] leading-relaxed text-muted">
                     Clears offline pages, static assets, and cached read-only API responses.
                   </div>
                 </div>
                 {(cacheStatus.message || cacheStatus.error) && (
-                  <div className={`text-xs ${cacheStatus.error ? "text-red-400" : "text-green-400"}`}>
+                  <div className={`text-xs ${cacheStatus.error ? "text-bad" : "text-good"}`}>
                     {cacheStatus.error ?? cacheStatus.message}
                   </div>
                 )}
@@ -2693,7 +2676,7 @@ export function SettingsClient({
                   type="button"
                   onClick={() => void clearOfflineCache()}
                   disabled={cacheStatus.clearing}
-                  className="w-full border border-border py-3 rounded-lg text-sm text-muted hover:text-white transition-colors disabled:opacity-50"
+                  className="btn w-full"
                 >
                   {cacheStatus.clearing ? "Clearing…" : "Clear offline cache"}
                 </button>
@@ -2702,33 +2685,33 @@ export function SettingsClient({
           </div>
 
           <div className="order-6 xl:order-7">
-            <Section title="API Access">
-              <div className="card p-4 flex flex-col gap-3">
+            <Section title="API access">
+              <div className="card p-5 flex flex-col gap-3">
                 <div className="text-xs text-muted">
                   Generate a personal access token to fetch your Axis data from other apps or scripts.
                   Read-only: activities, workouts, body weight, and weekly stats.
                 </div>
 
                 {newTokenValue && (
-                  <div className="flex flex-col gap-2 rounded-lg border border-green-400/30 bg-green-400/5 p-3">
-                    <div className="text-xs text-green-400">
-                      Copy this token now — it won&apos;t be shown again.
+                  <div className="flex flex-col gap-2 rounded-xl bg-good-fill p-4">
+                    <div className="text-xs text-good">
+                      Copy this token now. It won&apos;t be shown again.
                     </div>
-                    <code className="break-all rounded-md bg-black/30 px-2 py-1.5 text-xs text-white">
+                    <code className="break-all selectable rounded-lg bg-fill px-3 py-2 text-xs text-white">
                       {newTokenValue}
                     </code>
                     <div className="flex gap-2">
                       <button
                         type="button"
                         onClick={() => navigator.clipboard.writeText(newTokenValue)}
-                        className="flex-1 border border-border py-2 rounded-lg text-xs text-muted hover:text-white transition-colors"
+                        className="btn btn-sm flex-1"
                       >
                         Copy
                       </button>
                       <button
                         type="button"
                         onClick={() => setNewTokenValue(null)}
-                        className="flex-1 border border-border py-2 rounded-lg text-xs text-muted hover:text-white transition-colors"
+                        className="btn btn-sm flex-1"
                       >
                         Done
                       </button>
@@ -2741,19 +2724,19 @@ export function SettingsClient({
                     {accessTokens.map((token) => (
                       <div
                         key={token.id}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2"
+                        className="flex items-center justify-between gap-2 rounded-xl bg-fill px-3.5 py-2.5"
                       >
                         <div className="min-w-0">
                           <div className="text-sm truncate">{token.name}</div>
                           <div className="text-xs text-muted truncate">
-                            {token.token_prefix}… · {token.last_used_at ? `used ${new Date(token.last_used_at).toLocaleDateString()}` : "never used"}
+                            {token.token_prefix}…, {token.last_used_at ? `used ${new Date(token.last_used_at).toLocaleDateString()}` : "never used"}
                           </div>
                         </div>
                         <button
                           type="button"
                           onClick={() => handleRevokeToken(token.id)}
                           disabled={revokingTokenId === token.id}
-                          className="shrink-0 text-xs text-red-400 border border-red-400/30 rounded-lg px-3 py-2 disabled:opacity-50"
+                          className="btn btn-danger btn-sm shrink-0"
                         >
                           {revokingTokenId === token.id ? "Revoking…" : "Revoke"}
                         </button>
@@ -2768,25 +2751,25 @@ export function SettingsClient({
                     value={newTokenName}
                     onChange={(e) => setNewTokenName(e.target.value)}
                     placeholder='Token name (e.g. "My phone shortcut")'
-                    className="w-full rounded-lg border border-border bg-white/[0.03] px-3 py-2 text-sm text-white placeholder:text-white/30"
+                    className="field"
                   />
                   <button
                     type="button"
                     onClick={handleCreateToken}
                     disabled={tokenStatus.creating || !newTokenName.trim()}
-                    className="w-full border border-border py-3 rounded-lg text-sm text-muted hover:text-white transition-colors disabled:opacity-50"
+                    className="btn w-full"
                   >
                     {tokenStatus.creating ? "Generating…" : "Generate token"}
                   </button>
                 </div>
-                {tokenStatus.error && <div className="text-xs text-red-400">{tokenStatus.error}</div>}
+                {tokenStatus.error && <div className="text-xs text-bad">{tokenStatus.error}</div>}
 
-                <div className="h-px bg-border" />
+                <div className="-mx-5 h-px bg-line" />
 
                 <div className="text-xs text-muted">
                   Send it as a bearer token:
                 </div>
-                <code className="break-all rounded-md bg-black/30 px-2 py-1.5 text-xs text-white">
+                <code className="break-all selectable rounded-lg bg-fill px-3 py-2 text-xs text-white">
                   {'curl -H "Authorization: Bearer axis_pat_..." https://<your-domain>/api/v1/activities'}
                 </code>
                 <div className="text-xs text-muted">
@@ -2806,7 +2789,7 @@ export function SettingsClient({
                   await supabase.auth.signOut();
                   push("/login");
                 }}
-                className="w-full border border-red-400/30 py-3 rounded-lg text-sm text-red-400 hover:border-red-400/60 transition-colors"
+                className="btn btn-danger w-full"
               >
                 Sign out
               </button>

@@ -30,6 +30,7 @@ import { LastSessionCard, LastSessionSheet } from "./LastSessionCard";
 import { SessionSummary } from "./SessionSummary";
 import { MiniHeatmap } from "@/components/heatmap/MiniHeatmap";
 import { BalanceScoreCard } from "@/components/strength/BalanceScoreCard";
+import { Sheet, SheetBody } from "@/components/ui/Sheet";
 import { Select } from "@/components/ui/Select";
 
 type Step = "exercise_search" | "logging";
@@ -117,56 +118,36 @@ function weeklyRowsToStrengthInputs(rows: WeeklySetRow[]): StrengthBalanceInput[
   return Array.from(groups.values());
 }
 
-function SessionHeader({ session, saving, draftSaveStatus, hasLoggedSets, lastSessionLabel, onViewLastSession, onCancel, onEnd }: {
-  session: SessionState | null;
-  saving: boolean;
-  draftSaveStatus: DraftSaveStatus;
-  hasLoggedSets: boolean;
-  lastSessionLabel: string | null;
-  onViewLastSession: (() => void) | null;
-  onCancel: () => void;
-  onEnd: () => void;
-}) {
+function SessionStatus({ session, draftSaveStatus }: { session: SessionState; draftSaveStatus: DraftSaveStatus }) {
   const statusText = {
     idle: "",
-    saving: "Saving draft...",
+    saving: "Saving draft…",
     saved: "Draft saved",
-    error: "Draft save failed",
+    error: "Draft not saved",
   }[draftSaveStatus];
-  const loggedExerciseCount = session?.exercises.filter((exercise) => exercise.sets.length > 0).length ?? 0;
   const elapsedSeconds = useSessionElapsedSeconds(session);
 
   return (
-    <div className="flex items-center gap-3 px-4 pb-4 border-b border-border" style={{ paddingTop: "max(1rem, calc(env(safe-area-inset-top, 0px) + 0.75rem))" }}>
-      <button type="button" onClick={onCancel} aria-label="Back from workout session" className="shrink-0 size-9 flex items-center justify-center rounded-full border border-white/10 text-white/55 hover:text-white hover:border-white/20 transition-colors">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-4"><path d="M15 18l-6-6 6-6" /></svg>
-      </button>
-      <div className="flex-1 min-w-0">
-        <h2 id="workout-session-title" className="font-semibold">Workout Session</h2>
-        {session && (
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
-            <span>{loggedExerciseCount} exercise{loggedExerciseCount !== 1 ? "s" : ""}</span>
-            <span aria-hidden="true">·</span>
-            <time dateTime={`PT${elapsedSeconds}S`} className="font-mono tabular-nums text-white/70" aria-label={`Elapsed ${formatSessionTimer(elapsedSeconds)}`}>
-              {formatSessionTimer(elapsedSeconds)}
-            </time>
-            {statusText && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>{statusText}</span>
-              </>
-            )}
-          </p>
-        )}
-      </div>
+    <p className="flex items-baseline gap-2 text-[0.8125rem] text-muted">
+      <time dateTime={`PT${elapsedSeconds}S`} className="figure text-base text-white" aria-label={`Elapsed ${formatSessionTimer(elapsedSeconds)}`}>
+        {formatSessionTimer(elapsedSeconds)}
+      </time>
+      <span className={draftSaveStatus === "error" ? "text-bad" : ""}>{statusText}</span>
+    </p>
+  );
+}
+
+function SessionActions({ saving, hasLoggedSets, lastSessionLabel, onViewLastSession, onEnd }: {
+  saving: boolean;
+  hasLoggedSets: boolean;
+  lastSessionLabel: string;
+  onViewLastSession: (() => void) | null;
+  onEnd: () => void;
+}) {
+  return (
+    <>
       {onViewLastSession && (
-        <button
-          type="button"
-          onClick={onViewLastSession}
-          aria-label={lastSessionLabel ? `View ${lastSessionLabel.toLowerCase()}` : "View previous session"}
-          title={lastSessionLabel ?? "Previous session"}
-          className="shrink-0 size-9 flex items-center justify-center rounded-full border border-white/10 text-white/55 hover:text-white hover:border-white/20 transition-colors"
-        >
+        <button type="button" onClick={onViewLastSession} aria-label={`View ${lastSessionLabel.toLowerCase()}`} title={lastSessionLabel} className="icon-btn">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="size-4">
             <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
             <path d="M3 3v5h5" />
@@ -175,11 +156,11 @@ function SessionHeader({ session, saving, draftSaveStatus, hasLoggedSets, lastSe
         </button>
       )}
       {hasLoggedSets && (
-        <button type="button" onClick={onEnd} disabled={saving} className="shrink-0 px-4 py-1.5 rounded-full bg-accent text-white text-sm font-medium disabled:opacity-50 transition-opacity">
-          {saving ? "Saving..." : "End"}
+        <button type="button" onClick={onEnd} disabled={saving} className="btn btn-primary btn-sm shrink-0">
+          {saving ? "Saving…" : "Finish"}
         </button>
       )}
-    </div>
+    </>
   );
 }
 
@@ -190,7 +171,7 @@ function SessionTypePicker({ session, dayTypes, onChange }: {
 }) {
   return (
     <div className="flex items-center justify-between gap-4">
-      <p className="shrink-0 text-xs text-muted uppercase tracking-wide">Workout type</p>
+      <p className="shrink-0 text-[0.9375rem] text-soft">Workout type</p>
       <div className="min-w-0 w-48">
         <Select
           value={session.dayTypeOverride?.id ?? ""}
@@ -217,25 +198,25 @@ function CloseSessionPrompt({ session, exerciseName, onBackToLog, onDiscard, onR
   const setCount = loggedExercises.reduce((total, exercise) => total + exercise.sets.length, 0);
 
   return (
-    <div className="absolute inset-0 z-10 flex items-end bg-black/60 lg:items-center lg:justify-center">
-      <div className="w-full border-t border-border bg-[#0A0A0A] p-4 lg:max-w-sm lg:rounded-2xl lg:border">
-        <h3 className="font-semibold">Leave workout open?</h3>
-        <p className="mt-2 text-sm text-muted">Go back to the log and keep the timer running, or discard this session.</p>
+    <div className="absolute inset-0 z-30 flex items-end bg-black/70 lg:items-center lg:justify-center">
+      <div className="w-full rounded-t-3xl bg-raised p-5 pb-nav lg:max-w-sm lg:rounded-3xl lg:pb-5">
+        <h3 className="section-title">Leave this workout?</h3>
+        <p className="mt-2 text-sm text-muted">You can go back to the log and keep the timer running, or discard the session.</p>
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <time dateTime={`PT${elapsedSeconds}S`} className="font-mono tabular-nums text-white" aria-label={`Elapsed ${formatSessionTimer(elapsedSeconds)}`}>
+          <time dateTime={`PT${elapsedSeconds}S`} className="figure text-white" aria-label={`Elapsed ${formatSessionTimer(elapsedSeconds)}`}>
             {formatSessionTimer(elapsedSeconds)}
           </time>
           <span className="text-muted">{latestExercise}</span>
           <span className="text-muted">{setCount} set{setCount === 1 ? "" : "s"}</span>
         </div>
         <div className="mt-4 flex flex-col gap-2">
-          <button type="button" onClick={onBackToLog} className="w-full rounded-lg bg-accent px-4 py-2 text-sm font-medium">
+          <button type="button" onClick={onBackToLog} className="btn btn-primary w-full">
             Back to log
           </button>
-          <button type="button" onClick={onDiscard} className="w-full rounded-lg border border-red-400/30 px-4 py-2 text-sm text-red-300">
-            Discard
+          <button type="button" onClick={onDiscard} className="btn btn-danger w-full">
+            Discard workout
           </button>
-          <button type="button" onClick={onReturn} className="w-full rounded-lg border border-border px-4 py-2 text-sm text-muted">
+          <button type="button" onClick={onReturn} className="btn w-full">
             Return to workout
           </button>
         </div>
@@ -246,11 +227,11 @@ function CloseSessionPrompt({ session, exerciseName, onBackToLog, onDiscard, onR
 
 function DraftPrompt({ onResume, onDiscard }: { onResume: () => void; onDiscard: () => void }) {
   return (
-    <div className="p-4 border-b border-border">
-      <p className="text-sm mb-3">Resume previous session?</p>
+    <div className="border-b border-line p-4">
+      <p className="mb-3 text-[0.9375rem] font-medium">You have an unfinished workout.</p>
       <div className="flex gap-2">
-        <button type="button" onClick={onResume} className="flex-1 bg-accent py-2 rounded-lg text-sm font-medium">Resume</button>
-        <button type="button" onClick={onDiscard} className="flex-1 border border-border py-2 rounded-lg text-sm text-muted">Discard</button>
+        <button type="button" onClick={onResume} className="btn btn-primary flex-1">Resume</button>
+        <button type="button" onClick={onDiscard} className="btn flex-1">Discard</button>
       </div>
     </div>
   );
@@ -264,12 +245,12 @@ function LoggedExercisesList({ session, onSelect }: {
   if (!logged.length) return null;
   return (
     <div>
-      <p className="text-xs text-muted mb-2 uppercase tracking-wide">Logged</p>
-      <div className="flex flex-col gap-2">
+      <h3 className="section-title mb-2 px-1">Logged</h3>
+      <div className="card divide-y divide-line overflow-hidden">
         {logged.map((ex) => (
-          <button key={ex.exerciseId} type="button" onClick={() => onSelect(ex.exerciseId)} className="card p-3 text-left flex justify-between items-center">
-            <span className="text-sm font-medium">{ex.name}</span>
-            <span className="text-xs text-muted">{ex.sets.length} sets</span>
+          <button key={ex.exerciseId} type="button" onClick={() => onSelect(ex.exerciseId)} className="row-hover flex w-full items-center justify-between gap-4 px-4 py-3 text-left">
+            <span className="min-w-0 truncate text-[0.9375rem] font-medium">{ex.name}</span>
+            <span className="shrink-0 text-[0.8125rem] text-muted">{ex.sets.length} set{ex.sets.length === 1 ? "" : "s"}</span>
           </button>
         ))}
       </div>
@@ -281,27 +262,18 @@ function StrengthGuidance({ balance, projectedSessionCount }: { balance: Strengt
   if (balance.nudges.length === 0) return null;
 
   return (
-    <div className="rounded-xl border border-yellow-300/20 bg-yellow-300/[0.06] p-3">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.2em] text-yellow-100/65">
-            {projectedSessionCount > 0 ? "Plan-Checked Balance" : "Balance"}
-          </p>
-          {projectedSessionCount > 0 && (
-            <p className="mt-0.5 text-[11px] text-yellow-100/45">
-              {projectedSessionCount} planned session{projectedSessionCount === 1 ? "" : "s"} checked
-            </p>
-          )}
-        </div>
-        {balance.score !== null && (
-          <span className="rounded-full border border-yellow-300/20 px-2 py-0.5 text-[11px] font-medium text-yellow-100">
-            {balance.score}
+    <div className="rounded-2xl bg-warn-fill p-4">
+      <h3 className="text-sm font-semibold text-warn">
+        Balance this week
+        {projectedSessionCount > 0 && (
+          <span className="font-normal">
+            {" "}including {projectedSessionCount} planned session{projectedSessionCount === 1 ? "" : "s"}
           </span>
         )}
-      </div>
-      <div className="mt-2 flex flex-col gap-1.5">
+      </h3>
+      <div className="mt-1.5 flex flex-col gap-1">
         {balance.nudges.slice(0, 2).map((nudge) => (
-          <p key={nudge.id} className="text-xs leading-5 text-yellow-50/90">
+          <p key={nudge.id} className="text-sm leading-relaxed text-soft">
             {nudge.message}
           </p>
         ))}
@@ -570,49 +542,47 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
 
   if (finalSession) {
     return (
-      <dialog open aria-labelledby="session-complete-title" className="fixed inset-0 z-50 m-0 p-0 border-0 max-w-none max-h-none w-full h-full flex flex-col bg-background lg:bg-black/60 lg:items-center lg:justify-center lg:p-6">
-        <div className="flex flex-col w-full h-full lg:h-auto lg:max-h-[90vh] lg:w-full lg:max-w-2xl lg:rounded-3xl lg:bg-[#0A0A0A] lg:border lg:border-[#1F1F1F] lg:overflow-hidden">
-          <div className="flex items-center gap-3 px-4 pb-4 border-b border-border" style={{ paddingTop: "max(1rem, calc(env(safe-area-inset-top, 0px) + 0.75rem))" }}>
-            <div className="size-9 shrink-0" />
-            <h2 id="session-complete-title" className="flex-1 font-semibold text-center">Session Complete</h2>
-            <div className="size-9 shrink-0" />
-          </div>
-          <div className="flex-1 overflow-y-auto px-4 py-6 pb-nav lg:pb-6">
-            {saveError && <p className="text-yellow-400 text-xs mb-4 px-3 py-2 bg-yellow-400/10 rounded-lg border border-yellow-400/20">{saveError}</p>}
-            <SessionSummary session={finalSession} onClose={onComplete} units={units} weeklyStrengthInputs={weeklyStrengthInputs} />
-          </div>
-        </div>
-      </dialog>
+      <Sheet titleId="session-complete-title" title="Workout saved" size="lg">
+        <SheetBody>
+          {saveError && <p className="mb-4 rounded-xl bg-warn-fill px-4 py-3 text-sm text-warn">{saveError}</p>}
+          <SessionSummary session={finalSession} onClose={onComplete} units={units} weeklyStrengthInputs={weeklyStrengthInputs} />
+        </SheetBody>
+      </Sheet>
     );
   }
 
   return (
-    <dialog open aria-labelledby="workout-session-title" className="fixed inset-0 z-50 m-0 p-0 border-0 max-w-none max-h-none w-full h-full flex flex-col bg-background lg:bg-black/60 lg:items-center lg:justify-center lg:p-6">
-    <div className="flex flex-col w-full h-full lg:h-auto lg:max-h-[90vh] lg:w-full lg:max-w-2xl lg:rounded-3xl lg:bg-[#0A0A0A] lg:border lg:border-[#1F1F1F] lg:overflow-hidden">
-      <SessionHeader
-        session={session}
-        saving={saving}
-        draftSaveStatus={draftSaveStatus}
-        hasLoggedSets={hasLoggedSets}
-        lastSessionLabel={recallDayType?.name ? `Last ${recallDayType.name}` : "Previous session"}
-        onViewLastSession={lastSession && !showLastSessionInline
-          ? () => setUiState((prev) => ({ ...prev, showLastSession: true }))
-          : null}
-        onCancel={handleCancelRequest}
-        onEnd={handleEndSession}
-      />
-
-      {autosaveFailed && <div className="px-4 py-2 bg-yellow-900/30 border-b border-yellow-700/40 text-xs text-yellow-400">Auto-save failed - tap End to save your workout manually.</div>}
-      {saveError && <div className="px-4 py-2 bg-red-900/30 border-b border-red-700/40 text-xs text-red-400">{saveError}</div>}
+    <Sheet
+      titleId="workout-session-title"
+      title={recallDayType?.name ? `${recallDayType.name} workout` : "Workout"}
+      subtitle={session && <SessionStatus session={session} draftSaveStatus={draftSaveStatus} />}
+      closeIcon="back"
+      closeLabel="Back from workout session"
+      onClose={handleCancelRequest}
+      size="lg"
+      actions={
+        <SessionActions
+          saving={saving}
+          hasLoggedSets={hasLoggedSets}
+          lastSessionLabel={recallDayType?.name ? `Last ${recallDayType.name}` : "Previous session"}
+          onViewLastSession={lastSession && !showLastSessionInline
+            ? () => setUiState((prev) => ({ ...prev, showLastSession: true }))
+            : null}
+          onEnd={handleEndSession}
+        />
+      }
+    >
+      {autosaveFailed && <div role="alert" className="bg-warn-fill px-4 py-2.5 text-sm text-warn">Autosave failed. Tap Finish to save your workout manually.</div>}
+      {saveError && <div role="alert" className="bg-bad-fill px-4 py-2.5 text-sm text-bad">{saveError}</div>}
       {hasDraft && <DraftPrompt onResume={resumeDraft} onDiscard={handleDiscardDraft} />}
 
-      <div className="flex-1 overflow-y-auto p-4 pb-nav flex flex-col gap-6">
+      <SheetBody className="flex flex-col gap-6">
         {session && allDayTypes.length > 0 && (
           <SessionTypePicker session={session} dayTypes={allDayTypes} onChange={setDayTypeOverride} />
         )}
 
         {step === "logging" && activeExercise && session && (
-          <div className="card p-4 flex flex-col gap-3">
+          <div className="flex flex-col gap-4">
             {activeExerciseRecord && (
               <LastTimeStrip
                 exercise={activeExerciseRecord}
@@ -643,7 +613,7 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
 
         {session && session.exercises.some((e) => e.sets.length > 0) && (
           <div>
-            <p className="text-xs text-muted mb-2 uppercase tracking-wide">Coverage</p>
+            <h3 className="section-title mb-3 px-1">Muscles so far</h3>
             <div className="flex justify-center">
               <div className="scale-110 origin-center">
                 <MiniHeatmap coverage={coverage} />
@@ -677,20 +647,20 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
 
         {step === "exercise_search" && (
           <div>
-            <p className="text-xs text-muted mb-2 uppercase tracking-wide">Choose exercise</p>
+            <h3 className="section-title mb-3 px-1">Choose an exercise</h3>
             <ExerciseSearch key={exerciseSearchKey} exercises={exercises} onSelect={handleExerciseSelect} defaultMuscles={searchDefaultMuscles} scoredOrder={exerciseGuidanceOrder} />
           </div>
         )}
 
         {step === "logging" && (
           <div>
-            <p className="text-xs text-muted mb-2 uppercase tracking-wide">Add another exercise</p>
+            <h3 className="section-title mb-3 px-1">Add another exercise</h3>
             <ExerciseSearch key={exerciseSearchKey} exercises={exercises} onSelect={handleExerciseSelect} defaultMuscles={searchDefaultMuscles} scoredOrder={exerciseGuidanceOrder} collapseUntilTyped />
           </div>
         )}
 
         <LoggedExercisesList session={session} onSelect={(exerciseId) => setUiState((prev) => ({ ...prev, step: "logging", activeExerciseId: exerciseId }))} />
-      </div>
+      </SheetBody>
 
       {showRecentStats && activeExerciseRecord && (
         <RecentStatsPanel
@@ -721,7 +691,6 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
           onReturn={() => setClosePromptOpen(false)}
         />
       )}
-    </div>
-    </dialog>
+    </Sheet>
   );
 }

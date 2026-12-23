@@ -1,5 +1,8 @@
+import type { AdherenceWeek } from "@/lib/adherence";
 import type { Units } from "@/types";
+import { Stat } from "@/components/ui/Stat";
 import { formatDistance, formatWeight, distanceUnit, weightUnit } from "@/lib/units";
+import { WeeklyAdherence } from "./WeeklyAdherence";
 
 interface Props {
   runDistance: number;
@@ -7,6 +10,7 @@ interface Props {
   totalVolume: number;
   weightDelta: number | null;
   units: Units;
+  adherence: AdherenceWeek;
 }
 
 export function WeeklyStatsSummary({
@@ -15,59 +19,33 @@ export function WeeklyStatsSummary({
   totalVolume,
   weightDelta,
   units,
+  adherence,
 }: Props) {
-  const wDeltaDisplay = weightDelta !== null
-    ? (weightDelta >= 0 ? `+${formatWeight(weightDelta, units)}` : `-${formatWeight(Math.abs(weightDelta), units)}`)
-    : "—";
+  // Deliberately uncolored: whether a gain is good depends on the athlete's goal.
+  const weightChange = weightDelta === null
+    ? "—"
+    : `${weightDelta >= 0 ? "+" : "−"}${formatWeight(Math.abs(weightDelta), units)}`;
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      <Stat
-        value={runDistance > 0 ? formatDistance(runDistance, units) : "—"}
-        unit={distanceUnit(units)}
-        label="Distance"
-      />
-      <Stat value={String(sessionCount)} label="Sessions" />
-      <Stat
-        value={formatWeight(totalVolume, units)}
-        unit={weightUnit(units)}
-        label="Volume"
-      />
-      <Stat
-        value={wDeltaDisplay}
-        unit={weightDelta !== null ? weightUnit(units) : ""}
-        label="Weight Δ"
-        highlight={weightDelta !== null ? (weightDelta > 0 ? "green" : weightDelta < 0 ? "red" : undefined) : undefined}
-      />
-    </div>
-  );
-}
-
-function Stat({
-  value,
-  unit,
-  label,
-  highlight,
-}: {
-  value: string;
-  unit?: string;
-  label: string;
-  highlight?: "green" | "red";
-}) {
-  const valueClass =
-    highlight === "green"
-      ? "text-green-400"
-      : highlight === "red"
-      ? "text-red-400"
-      : "text-white";
-
-  return (
-    <div className="card-soft min-w-0 p-3.5 text-center">
-      <div className={`whitespace-nowrap text-lg font-semibold tracking-normal ${valueClass}`}>
-        {value}
-        {unit && <span className="text-xs font-normal text-muted ml-1">{unit}</span>}
+    <section className="card p-5" aria-labelledby="this-week-title">
+      <h2 id="this-week-title" className="section-title">This week</h2>
+      <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4">
+        <Stat
+          size="lg"
+          label="Distance"
+          value={runDistance > 0 ? formatDistance(runDistance, units) : "—"}
+          unit={runDistance > 0 ? distanceUnit(units) : undefined}
+        />
+        <Stat size="lg" label="Sessions" value={sessionCount} />
+        <Stat size="lg" label="Volume" value={formatWeight(totalVolume, units)} unit={weightUnit(units)} />
+        <Stat
+          size="lg"
+          label="Weight change"
+          value={weightChange}
+          unit={weightDelta !== null ? weightUnit(units) : undefined}
+        />
       </div>
-      <div className="mt-1 whitespace-nowrap text-[11px] uppercase tracking-[0.18em] text-white/45">{label}</div>
-    </div>
+      <WeeklyAdherence adherence={adherence} />
+    </section>
   );
 }

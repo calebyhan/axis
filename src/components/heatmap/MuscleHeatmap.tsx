@@ -7,7 +7,6 @@ import type { MuscleGroup, MuscleHeatmapDetails } from "@/types";
 
 interface Props {
   coverage: Partial<Record<MuscleGroup, number>>;
-  accent?: string;
   size?: "thumbnail" | "full";
   showBack?: boolean;
   details?: MuscleHeatmapDetails;
@@ -35,11 +34,10 @@ type MuscleHandlers = {
 };
 
 const VIEW_BOX = "0 0 100 220";
-const EMPTY = "#1f1f1f";
+const EMPTY = "rgba(255,255,255,0.08)";
 const BODY = "#242424";
 const BODY_DARK = "#181818";
 const DETAIL = "#101010";
-const FALLBACK_ACCENT = "#3B82F6";
 const TOOLTIP_LIMIT = 6;
 const TOOLTIP_OFFSET = 10;
 const TOOLTIP_MARGIN = 8;
@@ -66,31 +64,12 @@ const MUSCLE_LABELS: Record<MuscleGroup, string> = {
   obliques: "Obliques",
 };
 
-function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
-  const match = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-  if (!match) return null;
-
-  const value = match[1];
-  return {
-    r: parseInt(value.slice(0, 2), 16),
-    g: parseInt(value.slice(2, 4), 16),
-    b: parseInt(value.slice(4, 6), 16),
-  };
-}
-
-function muscleColor(count: number, max: number, accent: string): string {
+// Mixes the CSS accent variable so the map follows the user's accent color without a prop.
+function muscleColor(count: number, max: number): string {
   if (count <= 0 || max <= 0) return EMPTY;
 
-  const ratio = Math.min(count / max, 1);
-  const rgb = hexToRgb(accent) ?? hexToRgb(FALLBACK_ACCENT);
-
-  if (!rgb) return accent;
-
-  const ir = Math.round(0x1f + (rgb.r - 0x1f) * ratio);
-  const ig = Math.round(0x1f + (rgb.g - 0x1f) * ratio);
-  const ib = Math.round(0x1f + (rgb.b - 0x1f) * ratio);
-
-  return `rgb(${ir}, ${ig}, ${ib})`;
+  const percent = Math.round(Math.min(count / max, 1) * 100);
+  return `color-mix(in srgb, var(--accent) ${percent}%, #1f1f1f)`;
 }
 
 const bodyBase = [
@@ -412,7 +391,6 @@ function formatEmptyCount(context?: string): string {
 
 export function MuscleHeatmap({
   coverage,
-  accent = FALLBACK_ACCENT,
   size = "full",
   showBack = false,
   details: tooltipDetails,
@@ -427,7 +405,7 @@ export function MuscleHeatmap({
     const count = coverage[muscle] ?? 0;
     return Number.isFinite(count) ? count : 0;
   };
-  const c = (muscle: MuscleGroup) => muscleColor(countFor(muscle), max, accent);
+  const c = (muscle: MuscleGroup) => muscleColor(countFor(muscle), max);
   const width = size === "thumbnail" ? 40 : 91;
   const height = size === "thumbnail" ? 88 : 200;
   const muscles = showBack ? backMuscles : frontMuscles;
@@ -495,7 +473,7 @@ export function MuscleHeatmap({
       {activeTooltip && typeof document !== "undefined" && createPortal(
         <div
           ref={tooltipRef}
-          className="pointer-events-none fixed z-50 w-max rounded-lg border border-white/12 bg-[#080808]/95 px-3 py-2 text-left shadow-xl shadow-black/35 backdrop-blur"
+          className="pointer-events-none fixed z-50 w-max rounded-lg bg-raised px-3 py-2 text-left"
           style={{
             left: 0,
             top: 0,
@@ -505,15 +483,15 @@ export function MuscleHeatmap({
           }}
         >
           <div className="text-xs font-semibold text-white">{MUSCLE_LABELS[activeTooltip.muscle]}</div>
-          <div className="mt-0.5 text-[11px] text-white/55">
+          <div className="mt-0.5 text-xs text-muted">
             {activeCount > 0 ? formatSetCount(activeCount, tooltipContext) : formatEmptyCount(tooltipContext)}
           </div>
           {tooltipTags.length > 0 && (
-            <div className="mt-2 flex flex-col gap-1 border-t border-white/10 pt-2">
+            <div className="mt-2 flex flex-col gap-1 border-t border-line pt-2">
               {tooltipTags.map((tag) => (
-                <div key={tag.label} className="flex items-center justify-between gap-3 text-[11px] leading-snug">
-                  <span className="text-white/78">{tag.label}</span>
-                  <span className="shrink-0 text-white/48">{formatSetCount(tag.sets)}</span>
+                <div key={tag.label} className="flex items-center justify-between gap-3 text-xs leading-snug">
+                  <span className="text-soft">{tag.label}</span>
+                  <span className="shrink-0 text-faint">{formatSetCount(tag.sets)}</span>
                 </div>
               ))}
             </div>
@@ -521,12 +499,12 @@ export function MuscleHeatmap({
           {visibleTooltipItems.length > 0 && (
             <div className="mt-2 flex flex-col gap-1">
               {visibleTooltipItems.map((item) => (
-                <div key={item} className="max-w-56 truncate text-[11px] leading-snug text-white/78">
+                <div key={item} className="max-w-56 truncate text-xs leading-snug text-soft">
                   {item}
                 </div>
               ))}
               {hiddenTooltipCount > 0 && (
-                <div className="text-[11px] text-white/45">+{hiddenTooltipCount} more</div>
+                <div className="text-xs text-faint">+{hiddenTooltipCount} more</div>
               )}
             </div>
           )}

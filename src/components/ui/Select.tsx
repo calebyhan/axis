@@ -108,7 +108,7 @@ export function Select({ value, options, onChange, placeholder = "—", showEmpt
           style={dropdownStyle}
           role="listbox"
           aria-label={ariaLabel ?? placeholder}
-          className="rounded-2xl border border-border bg-[#161616] shadow-[0_16px_48px_rgba(0,0,0,0.6)] backdrop-blur-xl overflow-hidden overscroll-contain animate-select-open"
+          className="rounded-2xl bg-raised shadow-[0_16px_48px_rgba(0,0,0,0.7)] ring-1 ring-line overflow-hidden overscroll-contain animate-select-open"
         >
           <div className="p-1">
             {showEmptyOption && (
@@ -119,8 +119,8 @@ export function Select({ value, options, onChange, placeholder = "—", showEmpt
                 onClick={() => pick("")}
                 className={`w-full text-left px-3 py-2.5 text-sm rounded-xl transition-colors flex items-center gap-2 ${
                   value === ""
-                    ? "bg-white/[0.08] text-white"
-                    : "text-muted hover:bg-white/[0.05] hover:text-white"
+                    ? "bg-fill text-white"
+                    : "text-muted hover:bg-fill hover:text-white"
                 }`}
               >
                 <svg
@@ -147,8 +147,8 @@ export function Select({ value, options, onChange, placeholder = "—", showEmpt
                 onClick={() => pick(o.value)}
                 className={`w-full text-left px-3 py-2.5 text-sm rounded-xl transition-colors flex items-center gap-2 ${
                   value === o.value
-                    ? "bg-white/[0.08] text-white"
-                    : "text-muted hover:bg-white/[0.05] hover:text-white"
+                    ? "bg-fill text-white"
+                    : "text-muted hover:bg-fill hover:text-white"
                 }`}
               >
                 <svg
@@ -183,10 +183,10 @@ export function Select({ value, options, onChange, placeholder = "—", showEmpt
         aria-label={ariaLabel ? `${ariaLabel}: ${selected?.label ?? placeholder}` : undefined}
         onKeyDown={onTriggerKeyDown}
         onClick={() => (open ? setOpen(false) : openDropdown())}
-        className={`flex w-full min-w-0 items-center gap-2 rounded-xl border px-3 py-2 text-sm transition-colors sm:min-w-[100px] justify-between ${
+        className={`flex w-full min-w-0 items-center min-h-10 justify-between gap-2 rounded-xl px-3 py-2 text-[0.9375rem] transition-colors ${
           open
-            ? "border-accent text-white bg-white/[0.07]"
-            : "border-border text-muted bg-white/[0.03] hover:border-border-strong hover:text-white"
+            ? "bg-fill-strong text-white"
+            : "bg-fill text-white hover:bg-fill-strong"
         }`}
       >
         <span className="min-w-0 truncate">{selected?.label ?? placeholder}</span>

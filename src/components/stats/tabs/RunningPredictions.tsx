@@ -12,18 +12,19 @@ import {
   Cell,
   ComposedChart,
 } from "recharts";
-import { CHART_LINE_TOOLTIP_PROPS } from "@/components/stats/chartTheme";
+import { CHART_LINE_TOOLTIP_PROPS, CHART_GRID_PROPS, CHART_TICK, formatChartDate } from "@/components/stats/chartTheme";
 import { classifyEffort } from "@/lib/effort-classification";
 import { estimateVDOT, estimateVO2maxFromHR, computeVDOTTrend, type VDOTEffort, type VDOTTrend, type VO2maxEstimate } from "@/lib/vdot";
 import { formatPace } from "@/lib/units";
+import { Stat } from "@/components/ui/Stat";
 import type { PredictionData } from "@/components/stats/StatsClient";
 import type { Units } from "@/types";
 
-const DIRECTION_LABELS: Record<VDOTTrend["direction"], { label: string; color: string; arrow: string }> = {
-  improving: { label: "Improving", color: "text-green-400", arrow: "↑" },
-  maintaining: { label: "Maintaining", color: "text-blue-400", arrow: "→" },
-  declining: { label: "Declining", color: "text-orange-400", arrow: "↓" },
-  insufficient: { label: "Insufficient data", color: "text-muted", arrow: "" },
+const DIRECTION_LABELS: Record<VDOTTrend["direction"], { label: string; color: string }> = {
+  improving: { label: "Improving", color: "text-good" },
+  maintaining: { label: "Maintaining", color: "text-soft" },
+  declining: { label: "Declining", color: "text-warn" },
+  insufficient: { label: "Insufficient data", color: "text-muted" },
 };
 
 const CONFIDENCE_LABELS: Record<string, string> = {
@@ -34,7 +35,7 @@ const CONFIDENCE_LABELS: Record<string, string> = {
 
 const TIER_COLORS: Record<string, string> = {
   race: "#F59E0B",
-  hard: "#3B82F6",
+  hard: "var(--accent)",
   moderate: "#6B7280",
   easy: "#4B5563",
 };
@@ -134,8 +135,8 @@ export default function RunningPredictions({ predictionData, units }: Props) {
 
   if (!trend.current) {
     return (
-      <div className="card p-4">
-        <h3 className="text-sm font-medium">Race Predictions</h3>
+      <div className="card p-5">
+        <h3 className="section-title">Race predictions</h3>
         <p className="mt-2 text-sm text-muted">
           Log a tempo run, race, or hard effort to unlock race predictions.
         </p>
@@ -158,56 +159,45 @@ export default function RunningPredictions({ predictionData, units }: Props) {
   return (
     <div className="flex flex-col gap-4">
       {/* VDOT & VO2max Header */}
-      <div className="card p-4">
-        <div className="flex items-baseline gap-3 flex-wrap">
-          <div>
-            <span className="text-xs text-muted uppercase tracking-wider">VDOT</span>
-            <span className="ml-2 text-2xl font-bold">{trend.current}</span>
-          </div>
-          {trend.vo2max && (
-            <div className="border-l border-white/10 pl-3">
-              <span className="text-xs text-muted uppercase tracking-wider">Est. VO₂max</span>
-              <span className="ml-2 text-2xl font-bold">{trend.vo2max}</span>
-              <span className="ml-1 text-xs text-muted">ml/kg/min</span>
-            </div>
-          )}
+      <div className="card p-5">
+        <div className="flex items-start justify-between gap-4">
+          <h3 className="section-title">Running fitness</h3>
           {trend.direction !== "insufficient" && (
-            <span className={`text-sm font-medium ${dir.color}`}>
-              {dir.arrow} {dir.label}
-            </span>
+            <span className={`text-sm font-medium ${dir.color}`}>{dir.label}</span>
           )}
         </div>
-        <p className="mt-1 text-xs text-muted">
-          Based on {trend.qualityEffortCount} quality effort{trend.qualityEffortCount === 1 ? "" : "s"} (last 365 days)
-          {" · "}Confidence: {CONFIDENCE_LABELS[trend.confidence]}
-          {trend.vo2max && ` · VO₂max from ${trend.vo2maxCount} run${trend.vo2maxCount === 1 ? "" : "s"} with HR`}
-          {" · "}Max HR: {predictionData.maxHeartRate} bpm
-          <span className="text-muted/60">
-            {" "}(profile {predictionData.maxHeartRateSources.profile}
-            {predictionData.maxHeartRateSources.observed > 0 && `, observed ${predictionData.maxHeartRateSources.observed}`})
-          </span>
+        <div className="mt-4 grid grid-cols-2 gap-4">
+          <Stat size="lg" label="VDOT" value={trend.current} />
+          {trend.vo2max && <Stat size="lg" label="Estimated VO₂max" value={trend.vo2max} unit="ml/kg/min" />}
+        </div>
+        <p className="mt-4 text-[0.8125rem] leading-relaxed text-muted">
+          {CONFIDENCE_LABELS[trend.confidence]} confidence, from {trend.qualityEffortCount} quality effort{trend.qualityEffortCount === 1 ? "" : "s"} in the last 365 days.
+          {trend.vo2max && ` VO₂max uses ${trend.vo2maxCount} run${trend.vo2maxCount === 1 ? "" : "s"} with heart rate.`}
+          {` Max HR ${predictionData.maxHeartRate} bpm (profile ${predictionData.maxHeartRateSources.profile}`}
+          {predictionData.maxHeartRateSources.observed > 0 && `, observed ${predictionData.maxHeartRateSources.observed}`}).
         </p>
       </div>
 
       {/* Race Time Predictions */}
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-        {trend.predictions.map((pred) => (
-          <div key={pred.label} className="card p-3 flex flex-col gap-1 min-w-0">
-            <span className="text-xs text-muted">{pred.label}</span>
-            <span className="text-sm font-semibold">{formatTime(pred.predictedSeconds)}</span>
-            <span className="text-[10px] text-muted">{formatPace(pred.paceSecondsPerKm, units)}</span>
-            {pred.confidence === "low" && (
-              <span className="text-[9px] text-orange-400/70">est.</span>
-            )}
-          </div>
-        ))}
-      </div>
+      <section className="card p-5">
+        <h3 className="section-title">Race predictions</h3>
+        <div className="mt-4 grid grid-cols-3 gap-x-4 gap-y-5 sm:grid-cols-5">
+          {trend.predictions.map((pred) => (
+            <Stat
+              key={pred.label}
+              label={pred.label}
+              value={formatTime(pred.predictedSeconds)}
+              detail={`${formatPace(pred.paceSecondsPerKm, units)}${pred.confidence === "low" ? ", rough" : ""}`}
+            />
+          ))}
+        </div>
+      </section>
 
-      {/* VDOT Trend Chart */}
+      {/* VDOT over time Chart */}
       {chartData.length >= 2 && (
-        <div className="card p-4">
-          <h3 className="text-sm font-medium mb-4">VDOT Trend</h3>
-          <div className="mb-2 flex gap-3 text-[10px] text-muted">
+        <div className="card p-5">
+          <h3 className="section-title mb-4">VDOT over time</h3>
+          <div className="mb-2 flex gap-3 text-xs text-muted">
             <span className="flex items-center gap-1">
               <span className="inline-block h-2 w-2 rounded-full" style={{ background: TIER_COLORS.race }} /> Race/PR
             </span>
@@ -221,10 +211,10 @@ export default function RunningPredictions({ predictionData, units }: Props) {
           <div className="h-48">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1F1F1F" />
-                <XAxis dataKey="date" tick={{ fill: "#666", fontSize: 10 }} tickLine={false} />
+                <CartesianGrid {...CHART_GRID_PROPS} />
+                <XAxis dataKey="date" tick={CHART_TICK} tickLine={false} tickFormatter={formatChartDate} />
                 <YAxis
-                  tick={{ fill: "#666", fontSize: 10 }}
+                  tick={CHART_TICK}
                   tickLine={false}
                   axisLine={false}
                   domain={["auto", "auto"]}
@@ -237,7 +227,7 @@ export default function RunningPredictions({ predictionData, units }: Props) {
                   }}
                   labelFormatter={(label, payload) => {
                     const item = payload?.[0]?.payload;
-                    return item?.label ? `${label} · ${item.label}` : label;
+                    return item?.label ? `${label}, ${item.label}` : label;
                   }}
                 />
                 <Line

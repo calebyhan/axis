@@ -33,16 +33,16 @@ export function WeeklyAiSummaryCard({ weekStart, initialContent, initialGenerate
   }
 
   return (
-    <div className="card p-5 sm:p-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="text-[11px] uppercase tracking-[0.24em] text-white/45">AI Weekly Summary</div>
+    <section className="card p-5" aria-labelledby="weekly-summary-title">
+      <div className="flex min-h-9 items-center justify-between gap-4">
+        <h2 id="weekly-summary-title" className="section-title">Weekly summary</h2>
         {content && (
           <button
             type="button"
             aria-label="Regenerate summary"
             onClick={() => void handleGenerate(true)}
             disabled={pending}
-            className="shrink-0 size-8 flex items-center justify-center rounded-full border border-white/10 text-white/55 hover:text-white hover:border-white/20 transition-colors disabled:opacity-40"
+            className="icon-btn"
           >
             <svg
               aria-hidden="true"
@@ -62,10 +62,10 @@ export function WeeklyAiSummaryCard({ weekStart, initialContent, initialGenerate
 
       {content ? (
         <>
-          <p className="mt-3 text-sm text-white/80 whitespace-pre-line">{content}</p>
+          <p className="selectable mt-2 max-w-[68ch] whitespace-pre-line text-[0.9375rem] leading-relaxed text-soft">{content}</p>
           {generatedAt && (
-            <p className="mt-2 text-[11px] text-white/35" suppressHydrationWarning>
-              Last generated {formatRelativeTime(generatedAt)}
+            <p className="mt-3 text-xs text-faint" suppressHydrationWarning>
+              AI-generated {formatRelativeTime(generatedAt)}
             </p>
           )}
         </>
@@ -75,14 +75,14 @@ export function WeeklyAiSummaryCard({ weekStart, initialContent, initialGenerate
             type="button"
             onClick={() => void handleGenerate(false)}
             disabled={pending}
-            className="w-full border border-border py-3 rounded-lg text-sm text-muted hover:text-white transition-colors disabled:opacity-50"
+            className="btn w-full"
           >
             {pending ? "Generating…" : "Generate AI summary"}
           </button>
         </div>
       )}
 
-      {error && <p className="mt-2 text-[11px] text-red-400">{error}</p>}
-    </div>
+      {error && <p className="mt-2 text-xs text-bad">{error}</p>}
+    </section>
   );
 }

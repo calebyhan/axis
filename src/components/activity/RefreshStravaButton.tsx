@@ -37,7 +37,7 @@ export function RefreshStravaButton({ stravaActivityId }: { stravaActivityId: nu
         aria-label="Refresh from Strava"
         onClick={handleRefresh}
         disabled={pending}
-        className="shrink-0 size-9 flex items-center justify-center rounded-full border border-white/10 text-white/55 hover:text-white hover:border-white/20 transition-colors disabled:opacity-40"
+        className="icon-btn shrink-0"
       >
         <svg
           aria-hidden="true"
@@ -52,7 +52,7 @@ export function RefreshStravaButton({ stravaActivityId }: { stravaActivityId: nu
           <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10M23 14l-4.64 4.36A9 9 0 0 1 3.51 15" />
         </svg>
       </button>
-      {error && <p className="text-[11px] text-red-400">{error}</p>}
+      {error && <p className="text-xs text-bad">{error}</p>}
     </div>
   );
 }

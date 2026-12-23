@@ -1,26 +1,30 @@
 # Design System
 
-Axis is dark-only with a restrained, data-focused interface.
+Axis is dark-only. True black page, one card surface, no outlines, and large figures. Color means data or the primary action.
 
 ---
 
 ## Tokens
 
-Defined primarily in `src/app/globals.css` and `tailwind.config.ts`.
+CSS variables live in `src/app/globals.css`; `tailwind.config.ts` exposes them as color classes.
 
-| Token | Value |
-|---|---|
-| `--background` | `#050505` |
-| `--surface` | `rgba(18, 18, 18, 0.72)` |
-| `--surface-strong` | `rgba(20, 20, 20, 0.9)` |
-| `--surface-soft` | `rgba(255, 255, 255, 0.03)` |
-| `--border` | `rgba(255, 255, 255, 0.1)` |
-| `--border-strong` | `rgba(255, 255, 255, 0.16)` |
-| `--muted` | `#9A9A9A` |
-| Primary text | `#FFFFFF` |
-| Default accent | `#3B82F6` |
+| Class | Variable | Use |
+|---|---|---|
+| `bg-background` | `--background` `#000000` | Page |
+| `bg-surface` (`.card`) | `--surface` `#151515` | Cards |
+| `bg-raised` | `--raised` `#1F1F1F` | Sheets, menus and tooltips above cards |
+| `bg-fill`, `bg-fill-strong` | `--fill`, `--fill-strong` | Controls and selected states |
+| `border-line` | `--line` | Hairlines between rows |
+| `text-white` | | Values and titles |
+| `text-soft` | `--text-soft` | Body text |
+| `text-muted` | `--text-muted` | Labels |
+| `text-faint` | `--text-faint` | Least important text, still 4.5:1 on `surface` |
+| `text-good`, `text-warn`, `text-bad` | plus `bg-*-fill` | Status |
+| `bg-accent`, `text-accent`, `bg-accent-fill` | `--accent` | Data and primary actions |
 
-Accent variants:
+**Opacity modifiers do not work on these classes.** `bg-surface/50` produces no CSS. The same is true of steps Tailwind does not ship, such as `text-white/38`. Both fail silently, so add a token instead.
+
+`data-accent` on the document sets `--accent`, `--accent-rgb` and `--on-accent` (readable text on an accent background):
 
 ```text
 blue   #3B82F6
@@ -29,30 +33,21 @@ orange #F97316
 purple #A855F7
 ```
 
-`data-accent` on the document drives `--accent` and `--accent-rgb`.
-
 ---
 
 ## Typography
 
-Font stack:
-
-```css
-"SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont,
-var(--font-geist-sans, Inter, system-ui, sans-serif)
-```
-
-Tailwind also defines Geist/Inter-based `sans` and Geist Mono `mono` families.
+- Words use the system font (`--font-text`), in sentence case. No all-caps labels.
+- Measured values use `.figure`: Barlow Semi Condensed with tabular numbers, loaded through `next/font` in `src/app/layout.tsx`. Put units in `.figure-unit`.
+- `.page-title` names a page. `.section-title` names a card or group of cards.
 
 ---
 
 ## Layout
 
-- `.page-shell`: max width `72rem`, centered, safe-area top padding, bottom-nav padding.
-- Mobile reserves `--nav-h` for the bottom tab bar and `--top-h` for iOS status-bar space.
-- Desktop uses a sidebar; mobile uses a bottom tab bar.
-- Common cards use `.card`: `--surface-strong`, `1px solid --border`, `0.75rem` radius.
-- `.card-soft` is used for lighter framed surfaces.
+- `.page-shell`: max width `72rem`, safe-area top padding, bottom-nav padding.
+- One level of card. Inside a card, separate things with space or a `divide-line` hairline, not another box.
+- Desktop uses a sidebar and mobile a bottom tab bar. Both read `src/components/nav/tabs.tsx`.
 
 ---
 
@@ -76,7 +71,7 @@ Each muscle group renders as:
 <g id="{prefix}-{muscle}" data-muscle="{muscle}">
 ```
 
-Color interpolates from empty `#1f1f1f` to the current accent based on set count relative to the max count in the displayed period.
+Color mixes from empty `#1f1f1f` to `var(--accent)` based on set count relative to the max count in the displayed period.
 
 Interactive heatmaps can show tooltip detail buckets built from recent workout data.
 
@@ -103,8 +98,11 @@ These optional tags live in `exercises.muscle_tags` and provide detail inside th
 
 ## Components And Patterns
 
-- Segmented buttons are used for units, time ranges, and active tabs.
-- Accent color swatches are circular buttons.
-- Settings schedule rows use select menus for workout and cardio slots.
-- Modal/bottom-sheet shells use fixed full-screen overlays on mobile and constrained centered panels on desktop.
-- Activity and dashboard visualizations use Recharts with shared tooltip props from `src/components/stats/chartTheme.ts`.
+- `ui/Stat`: `Stat` is one value with a label; `StatGroup` is a card holding a grid of them.
+- `ui/Segmented`: pick exactly one of a few options.
+- `ui/Sheet`: full screen on mobile, a centered panel on desktop. Layers inside it use `absolute`, not `fixed`.
+- `ui/Select`: longer option lists.
+- `.btn` with `.btn-primary`, `.btn-danger`, `.btn-sm`; `.icon-btn`; `.chip` (uses `aria-pressed`); `.field`; `.switch`.
+- `.row-hover` for tappable rows inside a card.
+- Charts take colors, ticks, grid, tooltip and date formatting from `src/components/stats/chartTheme.ts`. Single-series charts use the accent; a second series is neutral.
+- When changing `public/offline.html` or other precached files, bump `CACHE_VERSION` in `public/sw.js`.

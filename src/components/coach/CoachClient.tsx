@@ -2,6 +2,8 @@
 
 import { useState, useTransition, type Dispatch, type SetStateAction } from "react";
 import Link from "next/link";
+import { dateKeyToLocalDate } from "@/lib/time-zone";
+import { Segmented } from "@/components/ui/Segmented";
 import {
   createConversation,
   createGoal,
@@ -104,16 +106,13 @@ export function CoachClient({
 
   if (!geminiKeySet) {
     return (
-      <div className="card p-4 flex flex-col gap-2">
-        <div className="font-medium text-sm">No Gemini API key set</div>
-        <p className="text-xs text-muted">
-          The coach uses your own free Gemini API key, same as AI summaries.
+      <div className="card flex flex-col items-start gap-1 p-5">
+        <h2 className="section-title">Add a Gemini key to start</h2>
+        <p className="text-sm leading-relaxed text-muted">
+          The coach runs on your own free Gemini API key, the same one AI summaries use.
         </p>
-        <Link
-          href="/settings"
-          className="text-xs text-accent underline underline-offset-2 w-fit"
-        >
-          Add a key in Settings
+        <Link href="/settings" className="btn btn-primary mt-4">
+          Add key in Settings
         </Link>
       </div>
     );
@@ -121,22 +120,16 @@ export function CoachClient({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex gap-4 border-b border-border" role="tablist" aria-label="Coach sections">
-        {(["chat", "goals"] as Tab[]).map((t) => (
-          <button
-            key={t}
-            type="button"
-            role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            className={`shrink-0 pb-2 text-sm font-medium border-b-2 transition-colors -mb-px capitalize ${
-              tab === t ? "border-accent text-white" : "border-transparent text-muted"
-            }`}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        ariaLabel="Coach sections"
+        options={[
+          { value: "chat", label: "Chat" },
+          { value: "goals", label: "Goals" },
+        ]}
+        value={tab}
+        onChange={setTab}
+        className="sm:max-w-xs"
+      />
 
       {tab === "chat" ? (
         <ChatPanel
@@ -315,70 +308,73 @@ function ChatPanel({
   }
 
   return (
-    <div className="flex flex-col gap-3 md:flex-row md:gap-4">
-      <div className="md:w-56 shrink-0 flex flex-col gap-2">
-        <button
-          type="button"
-          onClick={handleNewConversation}
-          disabled={pending}
-          className="w-full border border-border py-2 rounded-lg text-sm text-muted hover:text-white transition-colors disabled:opacity-50"
-        >
-          New conversation
+    <div className="flex flex-col gap-4 lg:flex-row lg:gap-6">
+      <div className="flex shrink-0 flex-row gap-2 overflow-x-auto lg:w-56 lg:flex-col lg:overflow-visible">
+        <button type="button" onClick={handleNewConversation} disabled={pending} className="btn btn-sm shrink-0">
+          New chat
         </button>
-        <div className="flex flex-row md:flex-col gap-1 overflow-x-auto md:overflow-visible">
-          {conversations.map((c) => (
-            <div key={c.id} className="group flex items-center gap-1 shrink-0 md:shrink">
+        {conversations.map((c) => {
+          const isActive = activeId === c.id;
+          return (
+            <div key={c.id} className={`flex shrink-0 items-center rounded-[0.625rem] ${isActive ? "bg-fill-strong" : ""}`}>
               <button
                 type="button"
                 onClick={() => void loadConversation(c.id)}
-                className={`flex-1 text-left text-xs px-3 py-2 rounded-lg truncate transition-colors ${
-                  activeId === c.id ? "bg-white/[0.08] text-white" : "text-muted hover:text-white"
+                aria-current={isActive ? "true" : undefined}
+                className={`max-w-[12rem] flex-1 truncate px-3 py-2 text-left text-[0.8125rem] font-medium transition-colors ${
+                  isActive ? "text-white" : "text-muted hover:text-white"
                 }`}
               >
-                {c.title || "New conversation"}
+                {c.title || "New chat"}
               </button>
-              <button
-                type="button"
-                aria-label="Delete conversation"
-                onClick={() => handleDeleteConversation(c.id)}
-                className="hidden group-hover:block text-white/30 hover:text-red-400 text-xs px-1"
-              >
-                ✕
-              </button>
+              {isActive && (
+                <button
+                  type="button"
+                  aria-label={`Delete ${c.title || "new chat"}`}
+                  onClick={() => handleDeleteConversation(c.id)}
+                  disabled={pending}
+                  className="flex size-9 shrink-0 items-center justify-center text-muted hover:text-bad"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="size-3.5">
+                    <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+                  </svg>
+                </button>
+              )}
             </div>
-          ))}
-        </div>
+          );
+        })}
       </div>
 
-      <div className="card p-4 flex-1 flex flex-col gap-3 min-h-[420px]">
-        <div className="flex-1 flex flex-col gap-3 overflow-y-auto max-h-[55vh]">
+      <div className="flex h-[calc(100dvh-var(--nav-h)-var(--top-h)-12rem)] min-h-[22rem] min-w-0 flex-col gap-3 lg:flex-1">
+        <div className="flex flex-1 flex-col gap-3 overflow-y-auto" aria-live="polite">
           {loadingMessages ? (
-            <div className="text-xs text-muted">Loading…</div>
+            <div className="text-sm text-muted">Loading…</div>
           ) : messages.length === 0 ? (
-            <div className="text-sm text-muted">
-              Ask about your training, adherence, or progress toward your goals.
+            <div className="m-auto max-w-xs text-center text-[0.9375rem] leading-relaxed text-muted">
+              Ask about your training, how the week is going, or what to change to reach a goal.
             </div>
           ) : (
             messages.map((m) => (
               <div
                 key={m.id}
-                className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm whitespace-pre-line ${
+                className={`selectable whitespace-pre-line text-[0.9375rem] leading-relaxed ${
                   m.role === "user"
-                    ? "self-end bg-accent text-black"
-                    : "self-start bg-white/[0.05] text-white/90"
+                    ? "max-w-[85%] self-end rounded-2xl rounded-br-md bg-accent px-4 py-2.5 text-[var(--on-accent)]"
+                    : "max-w-[68ch] self-start py-1 text-soft"
                 }`}
               >
-                {m.content}
+                {m.content || "Thinking…"}
               </div>
             ))
           )}
         </div>
 
-        {goalNotice && <p className="text-[11px] text-accent">{goalNotice}</p>}
-        {error && <p className="text-[11px] text-red-400">{error}</p>}
+        {goalNotice && <p className="text-sm text-good">{goalNotice}</p>}
+        {error && <p className="text-sm text-bad">{error}</p>}
 
-        <div className="flex gap-2">
+        <div className="flex items-end gap-2">
           <textarea
+            aria-label="Message to coach"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -387,17 +383,12 @@ function ChatPanel({
                 handleSend();
               }
             }}
-            placeholder="Ask your coach…"
+            placeholder="Ask your coach"
             rows={1}
-            className="flex-1 resize-none rounded-lg border border-border bg-white/[0.03] px-3 py-2 text-sm text-white placeholder:text-white/30"
+            className="field flex-1 resize-none"
           />
-          <button
-            type="button"
-            onClick={handleSend}
-            disabled={pending || !draft.trim()}
-            className="shrink-0 px-4 rounded-lg text-sm font-medium bg-accent text-black disabled:opacity-40"
-          >
-            {pending ? "…" : "Send"}
+          <button type="button" onClick={handleSend} disabled={pending || !draft.trim()} className="btn btn-primary shrink-0">
+            Send
           </button>
         </div>
       </div>
@@ -493,7 +484,7 @@ function GoalsPanel({ goals, setGoals }: { goals: Goal[]; setGoals: Dispatch<Set
 
   return (
     <div className="flex flex-col gap-4">
-      {error && <p className="text-[11px] text-red-400">{error}</p>}
+      {error && <p className="text-xs text-bad">{error}</p>}
 
       {active.length === 0 && !showForm && (
         <div className="text-sm text-muted">No active goals yet.</div>
@@ -506,25 +497,25 @@ function GoalsPanel({ goals, setGoals }: { goals: Goal[]; setGoals: Dispatch<Set
       </div>
 
       {showForm ? (
-        <div className="card p-4 flex flex-col gap-3">
+        <div className="card flex flex-col gap-3 p-5">
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Goal title, e.g. sub-20 5K"
-            className="w-full rounded-lg border border-border bg-white/[0.03] px-3 py-2 text-sm text-white placeholder:text-white/30"
+            className="field"
           />
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Notes (optional)"
             rows={2}
-            className="w-full resize-none rounded-lg border border-border bg-white/[0.03] px-3 py-2 text-sm text-white placeholder:text-white/30"
+            className="field resize-none"
           />
           <div className="grid grid-cols-2 gap-2">
             <select
               value={metric}
               onChange={(e) => setMetric(e.target.value as GoalMetric | "")}
-              className="w-full rounded-lg border border-border bg-white/[0.03] px-3 py-2 text-sm text-white"
+              className="field"
             >
               <option value="">No metric</option>
               {GOAL_METRICS.map((m) => (
@@ -535,7 +526,7 @@ function GoalsPanel({ goals, setGoals }: { goals: Goal[]; setGoals: Dispatch<Set
               type="date"
               value={targetDate}
               onChange={(e) => setTargetDate(e.target.value)}
-              className="w-full rounded-lg border border-border bg-white/[0.03] px-3 py-2 text-sm text-white"
+              className="field"
             />
           </div>
           {metric && (
@@ -545,13 +536,13 @@ function GoalsPanel({ goals, setGoals }: { goals: Goal[]; setGoals: Dispatch<Set
                 value={targetValue}
                 onChange={(e) => setTargetValue(e.target.value)}
                 placeholder="Target value"
-                className="w-full rounded-lg border border-border bg-white/[0.03] px-3 py-2 text-sm text-white placeholder:text-white/30"
+                className="field"
               />
               <input
                 value={targetUnit}
                 onChange={(e) => setTargetUnit(e.target.value)}
                 placeholder="Unit, e.g. min, lb"
-                className="w-full rounded-lg border border-border bg-white/[0.03] px-3 py-2 text-sm text-white placeholder:text-white/30"
+                className="field"
               />
             </div>
           )}
@@ -560,14 +551,14 @@ function GoalsPanel({ goals, setGoals }: { goals: Goal[]; setGoals: Dispatch<Set
               type="button"
               onClick={handleCreate}
               disabled={pending}
-              className="flex-1 py-2.5 rounded-lg text-sm font-medium bg-accent text-black disabled:opacity-50"
+              className="btn btn-primary flex-1"
             >
               {pending ? "Saving…" : "Save goal"}
             </button>
             <button
               type="button"
               onClick={() => { setShowForm(false); resetForm(); }}
-              className="px-4 py-2.5 rounded-lg text-sm text-muted border border-border"
+              className="btn"
             >
               Cancel
             </button>
@@ -577,7 +568,7 @@ function GoalsPanel({ goals, setGoals }: { goals: Goal[]; setGoals: Dispatch<Set
         <button
           type="button"
           onClick={() => setShowForm(true)}
-          className="w-full border border-border py-2.5 rounded-lg text-sm text-muted hover:text-white transition-colors"
+          className="btn w-full"
         >
           Add goal
         </button>
@@ -585,7 +576,7 @@ function GoalsPanel({ goals, setGoals }: { goals: Goal[]; setGoals: Dispatch<Set
 
       {inactive.length > 0 && (
         <div className="flex flex-col gap-2 mt-2">
-          <div className="text-xs text-muted uppercase tracking-wider">Past goals</div>
+          <h2 className="section-title px-1">Past goals</h2>
           {inactive.map((g) => (
             <GoalCard key={g.id} goal={g} onStatus={handleStatus} onDelete={handleDelete} muted />
           ))}
@@ -607,44 +598,28 @@ function GoalCard({
   muted?: boolean;
 }) {
   return (
-    <div className={`card p-4 flex flex-col gap-1 ${muted ? "opacity-60" : ""}`}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="font-medium text-sm">{goal.title}</div>
-        <div className="flex gap-2 shrink-0">
-          {goal.status === "active" && (
-            <>
-              <button
-                type="button"
-                onClick={() => onStatus(goal.id, "completed")}
-                className="text-[11px] text-green-400"
-              >
-                Complete
-              </button>
-              <button
-                type="button"
-                onClick={() => onStatus(goal.id, "abandoned")}
-                className="text-[11px] text-white/40"
-              >
-                Abandon
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={() => onDelete(goal.id)}
-            className="text-[11px] text-red-400"
-          >
-            Delete
-          </button>
-        </div>
-      </div>
-      {goal.description && <p className="text-xs text-muted">{goal.description}</p>}
-      <div className="text-[11px] text-white/40 flex gap-2 flex-wrap">
+    <div className={`card flex flex-col gap-1 p-5 ${muted ? "opacity-60" : ""}`}>
+      <h3 className="section-title">{goal.title}</h3>
+      {goal.description && <p className="text-sm text-muted">{goal.description}</p>}
+      <div className="flex flex-wrap gap-x-4 text-sm text-muted">
         {goal.metric && goal.target_value != null && (
           <span>Target: {goal.target_value}{goal.target_unit ? ` ${goal.target_unit}` : ""}</span>
         )}
-        {goal.target_date && <span>By {goal.target_date}</span>}
+        {goal.target_date && <span>By {formatGoalDate(goal.target_date)}</span>}
+      </div>
+      <div className="mt-3 flex gap-2">
+        {goal.status === "active" && (
+          <>
+            <button type="button" onClick={() => onStatus(goal.id, "completed")} className="btn btn-sm">Mark done</button>
+            <button type="button" onClick={() => onStatus(goal.id, "abandoned")} className="btn btn-sm">Abandon</button>
+          </>
+        )}
+        <button type="button" onClick={() => onDelete(goal.id)} className="btn btn-sm btn-danger ml-auto">Delete</button>
       </div>
     </div>
   );
+}
+
+function formatGoalDate(dateKey: string): string {
+  return dateKeyToLocalDate(dateKey).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }

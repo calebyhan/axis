@@ -1,5 +1,6 @@
 "use client";
 
+import { Stat, StatGroup } from "@/components/ui/Stat";
 import { computeE1RM } from "@/lib/e1rm";
 import { BalanceScoreCard } from "@/components/strength/BalanceScoreCard";
 import { computeStrengthBalance, mergeStrengthInputs, sessionToStrengthInputs, type StrengthBalanceInput } from "@/lib/strength-balance";
@@ -34,37 +35,28 @@ export function SessionSummary({ session, onClose, units, weeklyStrengthInputs =
   );
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-3 gap-3 text-center">
-        <div className="card p-3">
-          <div className="text-lg font-semibold">{getDuration(session)}</div>
-          <div className="text-xs text-muted mt-0.5">Duration</div>
-        </div>
-        <div className="card p-3">
-          <div className="text-lg font-semibold">{totalSets}</div>
-          <div className="text-xs text-muted mt-0.5">Sets</div>
-        </div>
-        <div className="card p-3">
-          <div className="text-lg font-semibold">{formatWeight(totalVolume, units)}</div>
-          <div className="text-xs text-muted mt-0.5">Volume ({weightUnit(units)})</div>
-        </div>
-      </div>
+    <div className="flex flex-col gap-4">
+      <StatGroup className="grid-cols-3">
+        <Stat label="Duration" value={getDuration(session)} />
+        <Stat label="Sets" value={totalSets} />
+        <Stat label="Volume" value={formatWeight(totalVolume, units)} unit={weightUnit(units)} />
+      </StatGroup>
 
       <BalanceScoreCard balance={weeklyBalance} contextLabel="this week after this session" compact />
 
       {/* Exercise list */}
       <div>
-        <p className="text-xs text-muted mb-2 uppercase tracking-wide">Exercises</p>
-        <div className="flex flex-col gap-2">
+        <h3 className="section-title mb-2 px-1">Exercises</h3>
+        <div className="card divide-y divide-line">
           {loggedExercises.map((ex) => {
             const bestE1RM = ex.sets.length > 0
               ? Math.max(...ex.sets.map((s) => computeE1RM(s.weight, s.reps)))
               : 0;
             return (
-              <div key={ex.exerciseId} className="flex justify-between text-sm">
+              <div key={ex.exerciseId} className="flex items-baseline justify-between gap-4 px-4 py-3 text-[0.9375rem]">
                 <span>{ex.name}</span>
-                <span className="text-muted">
-                  {ex.sets.length} sets · {bestE1RM > 0 ? `${formatWeight(bestE1RM, units)} e1RM` : "BW"}
+                <span className="shrink-0 text-[0.8125rem] text-muted">
+                  {ex.sets.length} set{ex.sets.length === 1 ? "" : "s"}, {bestE1RM > 0 ? `${formatWeight(bestE1RM, units)} e1RM` : "BW"}
                 </span>
               </div>
             );
@@ -75,9 +67,9 @@ export function SessionSummary({ session, onClose, units, weeklyStrengthInputs =
       <button
         type="button"
         onClick={onClose}
-        className="w-full border border-border py-3 rounded-lg text-sm font-medium text-muted hover:text-white transition-colors"
+        className="btn btn-primary w-full"
       >
-        Close
+        Done
       </button>
     </div>
   );

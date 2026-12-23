@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
-import { CHART_LINE_TOOLTIP_PROPS } from "@/components/stats/chartTheme";
+import { CHART_LINE_TOOLTIP_PROPS, CHART_TICK, formatChartDate } from "@/components/stats/chartTheme";
 import { createClient } from "@/lib/supabase/client";
 import { deleteBodyWeight, saveBodyWeight } from "@/app/(tabs)/log/actions";
 import { displayWeightToKg, kgToDisplayWeight, weightUnit } from "@/lib/units";
@@ -199,10 +199,10 @@ export function LogWeightForm({ onSave, units: propUnits, initialDate }: Props) 
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-7 py-4">
+    <div className="flex min-w-0 flex-col gap-7">
       <label className="flex min-w-0 flex-col gap-2">
         <span className="text-xs text-muted">Date</span>
-        <div className="w-full min-w-0 overflow-hidden rounded-xl border border-border bg-surface">
+        <div className="w-full min-w-0 overflow-hidden rounded-xl bg-fill">
           <input
             type="date"
             value={selectedDate}
@@ -215,10 +215,10 @@ export function LogWeightForm({ onSave, units: propUnits, initialDate }: Props) 
       </label>
 
       <div className="flex flex-col items-center gap-6 min-w-0">
-        <p className="text-sm text-white/40">{formatDateLabel(selectedDate)}</p>
+        <p className="text-sm text-muted">{formatDateLabel(selectedDate)}</p>
 
         <div className="flex w-full max-w-xs items-center justify-center gap-3 min-w-0">
-          <button type="button" aria-label="Decrease body weight" onClick={() => nudge(-1)} disabled={!formLoaded || busy} className="shrink-0 size-11 flex items-center justify-center rounded-full border border-white/10 text-white/55 hover:text-white hover:border-white/20 active:scale-95 transition-all disabled:opacity-50">
+          <button type="button" aria-label="Decrease body weight" onClick={() => nudge(-1)} disabled={!formLoaded || busy} className="icon-btn !size-12">
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-5"><path d="M5 12h14" /></svg>
           </button>
 
@@ -237,32 +237,32 @@ export function LogWeightForm({ onSave, units: propUnits, initialDate }: Props) 
                 const n = parseFloat(formData.value);
                 if (!isNaN(n) && n > 0) setFormData((prev) => ({ ...prev, value: n.toFixed(1) }));
               }}
-              className="w-full min-w-0 text-center text-4xl sm:text-5xl font-light tracking-normal bg-transparent border-b border-white/15 focus:border-accent text-white focus:outline-none pb-1 disabled:opacity-50 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              className="w-full min-w-0 text-center figure bg-transparent text-[4rem] text-white focus:outline-none disabled:opacity-50 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
-            <span className="text-base text-white/40 mt-2">{weightUnit(formData.units)}</span>
+            <span className="mt-1 text-sm text-muted">{weightUnit(formData.units)}</span>
           </div>
 
-          <button type="button" aria-label="Increase body weight" onClick={() => nudge(1)} disabled={!formLoaded || busy} className="shrink-0 size-11 flex items-center justify-center rounded-full border border-white/10 text-white/55 hover:text-white hover:border-white/20 active:scale-95 transition-all disabled:opacity-50">
+          <button type="button" aria-label="Increase body weight" onClick={() => nudge(1)} disabled={!formLoaded || busy} className="icon-btn !size-12">
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-5"><path d="M12 5v14M5 12h14" /></svg>
           </button>
         </div>
       </div>
 
-      {error && <p className="text-red-400 text-xs">{error}</p>}
+      {error && <p className="text-bad text-xs">{error}</p>}
 
       {recent.length > 1 && (
         <div className="min-w-0">
-          <h3 className="text-xs text-muted mb-2">Last {GRAPH_DAYS} days</h3>
+          <h3 className="section-title mb-3">Last {GRAPH_DAYS} days</h3>
           <div className="h-40 min-w-0">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
                 data={recent.map((r) => ({ date: r.date, weight: Number(kgToDisplayWeight(r.kg, formData.units).toFixed(1)) }))}
                 margin={{ top: 4, right: 4, left: 4, bottom: 0 }}
               >
-                <XAxis dataKey="date" tick={{ fill: "#666", fontSize: 10 }} tickLine={false} axisLine={false} tickFormatter={(d: string) => d.slice(5)} minTickGap={24} />
-                <YAxis tick={{ fill: "#666", fontSize: 10 }} tickLine={false} axisLine={false} domain={["auto", "auto"]} width={36} />
+                <XAxis dataKey="date" tick={CHART_TICK} tickLine={false} axisLine={false} tickFormatter={formatChartDate} minTickGap={24} />
+                <YAxis tick={CHART_TICK} tickLine={false} axisLine={false} domain={["auto", "auto"]} width={36} />
                 <Tooltip {...CHART_LINE_TOOLTIP_PROPS} formatter={(v: number) => [`${v} ${weightUnit(formData.units)}`, "Weight"]} />
-                <Line type="monotone" dataKey="weight" stroke="var(--accent, #3B82F6)" strokeWidth={2} dot={{ r: 2, fill: "var(--accent, #3B82F6)" }} />
+                <Line type="monotone" dataKey="weight" stroke="var(--accent)" strokeWidth={2} dot={{ r: 2, fill: "var(--accent)" }} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -274,21 +274,21 @@ export function LogWeightForm({ onSave, units: propUnits, initialDate }: Props) 
           type="button"
           onClick={handleSubmit}
           disabled={!formLoaded || busy}
-          className="w-full glass-button glass-button-primary py-3 rounded-2xl text-sm font-medium disabled:opacity-50"
+          className="w-full btn btn-primary"
         >
-          {saving ? "Saving..." : formLoaded && formData.hasExisting ? "Save Changes" : "Log Weight"}
+          {saving ? "Saving…" : formLoaded && formData.hasExisting ? "Save changes" : "Log weight"}
         </button>
 
         {formLoaded && formData.hasExisting && (
           confirmingDelete ? (
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-red-400/20 bg-red-500/10 px-3 py-2">
-              <span className="text-xs text-red-200">Delete this weigh-in?</span>
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-bad-fill px-3 py-2">
+              <span className="text-xs text-bad">Delete this weigh-in?</span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setConfirmingDelete(false)}
                   disabled={deleting}
-                  className="text-xs text-white/55 hover:text-white disabled:opacity-50"
+                  className="text-xs text-muted hover:text-white disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -296,9 +296,9 @@ export function LogWeightForm({ onSave, units: propUnits, initialDate }: Props) 
                   type="button"
                   onClick={handleDelete}
                   disabled={deleting}
-                  className="rounded-full bg-red-500/20 px-3 py-1.5 text-xs font-medium text-red-200 disabled:opacity-50"
+                  className="btn btn-danger btn-sm"
                 >
-                  {deleting ? "Deleting..." : "Delete"}
+                  {deleting ? "Deleting…" : "Delete"}
                 </button>
               </div>
             </div>
@@ -307,9 +307,9 @@ export function LogWeightForm({ onSave, units: propUnits, initialDate }: Props) 
               type="button"
               onClick={() => setConfirmingDelete(true)}
               disabled={busy}
-              className="w-full rounded-2xl border border-red-400/20 py-3 text-sm font-medium text-red-300 transition-colors hover:border-red-300/40 hover:text-red-200 disabled:opacity-50"
+              className="btn btn-danger w-full"
             >
-              Delete Weigh-in
+              Delete weigh-in
             </button>
           )
         )}

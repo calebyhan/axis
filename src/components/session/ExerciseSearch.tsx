@@ -83,11 +83,7 @@ export function ExerciseSearch({
             type="button"
             aria-pressed={activeMuscs === null}
             onClick={() => setSelectedMuscles("all")}
-            className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
-              activeMuscs === null
-                ? "bg-accent text-white"
-                : "bg-border text-muted hover:text-white"
-            }`}
+            className="chip"
           >
             All
           </button>
@@ -99,9 +95,7 @@ export function ExerciseSearch({
                 type="button"
                 aria-pressed={on}
                 onClick={() => toggleMuscle(m)}
-                className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
-                  on ? "bg-accent text-white" : "bg-border text-muted hover:text-white"
-                }`}
+                className="chip"
               >
                 {muscleGroupLabel(m)}
               </button>
@@ -117,23 +111,23 @@ export function ExerciseSearch({
         type="text"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder="Search exercise, muscle, equipment…"
-        className="w-full bg-background border border-border rounded-lg px-3 py-2.5 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-[var(--accent)] transition-colors"
+        placeholder="Search exercises or muscles"
+        className="field"
       />
 
       {(!collapseUntilTyped || query.trim()) && (
-        <ul className="flex flex-col gap-1 max-h-[40vh] overflow-y-auto">
+        <ul className="card max-h-[45vh] divide-y divide-line overflow-y-auto">
           {results.map((ex) => (
             <li key={ex.id}>
               <button
                 type="button"
                 onClick={() => onSelect(ex)}
-                className="w-full text-left p-3 rounded-lg hover:bg-surface border border-transparent hover:border-border transition-all"
+                className="row-hover w-full px-4 py-3 text-left"
               >
-                <div className="text-sm font-medium">{ex.name}</div>
-                <div className="text-xs text-muted mt-0.5 capitalize">
-                  {ex.equipment} · {ex.movement_pattern.replace(/_/g, " ")}
-                  {(ex.muscle_tags ?? []).length > 0 ? ` · ${summarizeMuscleTags(ex.muscle_tags)}` : ""}
+                <div className="text-[0.9375rem] font-medium">{ex.name}</div>
+                <div className="mt-0.5 text-[0.8125rem] capitalize text-muted">
+                  {ex.equipment}, {ex.movement_pattern.replace(/_/g, " ")}
+                  {(ex.muscle_tags ?? []).length > 0 ? `, ${summarizeMuscleTags(ex.muscle_tags)}` : ""}
                 </div>
               </button>
             </li>

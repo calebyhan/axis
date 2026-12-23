@@ -193,8 +193,8 @@ export function WorkoutSetsEditor({ activityId, initialSets, units }: Props) {
   if (!editing) {
     return (
       <div>
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="text-sm font-medium text-muted uppercase tracking-wide">Exercises</h2>
+        <div className="mb-2 flex items-center justify-between gap-3 px-1">
+          <h2 className="section-title">Exercises</h2>
           <button
             type="button"
             onClick={() => {
@@ -202,7 +202,7 @@ export function WorkoutSetsEditor({ activityId, initialSets, units }: Props) {
               setError("");
               setEditing(true);
             }}
-            className="flex size-8 items-center justify-center rounded-full border border-white/10 text-white/55 hover:border-white/20 hover:text-white"
+            className="icon-btn"
             aria-label="Edit workout"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} className="size-4">
@@ -211,29 +211,26 @@ export function WorkoutSetsEditor({ activityId, initialSets, units }: Props) {
             </svg>
           </button>
         </div>
-        <div className="flex flex-col gap-4">
+        <div className="card divide-y divide-line">
           {groups.map((group) => {
             const bestE1RM = Math.max(...group.sets.map((set) => computeE1RM(set.weight, set.reps)));
             return (
-              <div key={group.exerciseId} className="card p-4">
-                <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                  <span className="font-medium">{group.name}</span>
+              <div key={group.exerciseId} className="px-5 py-4">
+                <div className="mb-2 flex items-baseline justify-between gap-4">
+                  <h3 className="min-w-0 truncate text-[0.9375rem] font-semibold">{group.name}</h3>
                   {bestE1RM > 0 && (
-                    <span className="text-xs text-muted">
-                      Best e1RM: {formatWeight(bestE1RM, units)} {unit}
+                    <span className="shrink-0 text-[0.8125rem] text-muted">
+                      Best e1RM <span className="font-medium text-white">{formatWeight(bestE1RM, units)} {unit}</span>
                     </span>
                   )}
                 </div>
-                <div className="flex flex-col gap-1.5">
+                <div className="flex flex-col gap-1">
                   {group.sets.map((set) => (
-                    <div key={set.row_id} className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm sm:grid-cols-3">
-                      <span className="text-muted">Set {set.set_number}</span>
-                      <span className="text-right sm:text-left">
-                        {formatWeight(set.weight, units)} {unit} x {set.reps}
-                      </span>
-                      <span className="text-muted col-span-2 sm:col-span-1 sm:text-right">
-                        RPE {set.rpe} | {formatWeight(computeE1RM(set.weight, set.reps), units)} e1RM
-                      </span>
+                    <div key={set.row_id} className="grid grid-cols-[1.25rem_minmax(0,1fr)_4rem_5.5rem] items-baseline gap-x-3 text-[0.9375rem] tabular-nums">
+                      <span className="text-faint"><span className="sr-only">Set </span>{set.set_number}</span>
+                      <span>{formatWeight(set.weight, units)} × {set.reps}</span>
+                      <span className="text-[0.8125rem] text-muted">RPE {set.rpe}</span>
+                      <span className="text-right text-[0.8125rem] text-muted">{formatWeight(computeE1RM(set.weight, set.reps), units)} e1RM</span>
                     </div>
                   ))}
                 </div>
@@ -248,7 +245,7 @@ export function WorkoutSetsEditor({ activityId, initialSets, units }: Props) {
   return (
     <div>
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="text-sm font-medium text-muted uppercase tracking-wide">Edit Exercises</h2>
+        <h2 className="section-title px-1">Edit exercises</h2>
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -258,7 +255,7 @@ export function WorkoutSetsEditor({ activityId, initialSets, units }: Props) {
               setEditing(false);
             }}
             disabled={saving}
-            className="rounded-full border border-border px-3 py-1.5 text-xs text-muted hover:text-white disabled:opacity-50"
+            className="btn btn-sm"
           >
             Cancel
           </button>
@@ -266,14 +263,14 @@ export function WorkoutSetsEditor({ activityId, initialSets, units }: Props) {
             type="button"
             onClick={saveChanges}
             disabled={saving}
-            className="rounded-full bg-accent px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+            className="btn btn-primary btn-sm"
           >
             {saving ? "Saving..." : "Save"}
           </button>
         </div>
       </div>
 
-      {error && <p className="mb-3 rounded-lg border border-red-400/20 bg-red-500/10 px-3 py-2 text-xs text-red-300">{error}</p>}
+      {error && <p className="mb-3 rounded-lg bg-bad-fill px-3 py-2 text-xs text-bad">{error}</p>}
 
       <div className="flex flex-col gap-4">
         {groups.map((group) => (
@@ -283,9 +280,9 @@ export function WorkoutSetsEditor({ activityId, initialSets, units }: Props) {
               <button
                 type="button"
                 onClick={() => addSetForGroup(group)}
-                className="shrink-0 rounded-full border border-white/10 px-3 py-1.5 text-xs text-muted hover:text-white"
+                className="btn btn-sm shrink-0"
               >
-                Add Set
+                Add set
               </button>
             </div>
 
@@ -305,7 +302,7 @@ export function WorkoutSetsEditor({ activityId, initialSets, units }: Props) {
         ))}
 
         <div className="card p-4">
-          <div className="mb-3 text-sm font-medium">Add Exercise</div>
+          <div className="section-title mb-3">Add exercise</div>
           <ExerciseSearch exercises={exercises} onSelect={addExercise} collapseUntilTyped />
         </div>
       </div>
@@ -344,10 +341,10 @@ function EditableSetRow({
   }
 
   return (
-    <div className="grid gap-2 rounded-lg bg-background/50 p-2 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,0.75fr)_minmax(0,0.75fr)_auto] sm:items-end">
+    <div className="grid gap-2 rounded-lg bg-fill p-3 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,0.75fr)_minmax(0,0.75fr)_auto] sm:items-end">
       <div className="text-xs text-muted sm:pb-2">Set {set.set_number}</div>
       <label className="flex min-w-0 flex-col gap-1">
-        <span className="text-[11px] text-muted">Weight ({unit})</span>
+        <span className="text-xs text-muted">Weight ({unit})</span>
         <input
           type="number"
           inputMode="decimal"
@@ -359,11 +356,11 @@ function EditableSetRow({
             commitWeight(event.target.value);
           }}
           onBlur={() => setWeightStr(displayNumber(Math.max(0, parseFloat(weightStr) || 0)))}
-          className="w-full min-w-0 rounded border border-border bg-surface px-2 py-1.5 text-center text-sm focus:outline-none focus:border-[var(--accent)]"
+          className="field min-w-0 text-center"
         />
       </label>
       <label className="flex min-w-0 flex-col gap-1">
-        <span className="text-[11px] text-muted">Reps</span>
+        <span className="text-xs text-muted">Reps</span>
         <input
           type="number"
           inputMode="numeric"
@@ -374,11 +371,11 @@ function EditableSetRow({
             commitReps(event.target.value);
           }}
           onBlur={() => setRepsStr(String(Math.max(1, parseInt(repsStr) || 1)))}
-          className="w-full min-w-0 rounded border border-border bg-surface px-2 py-1.5 text-center text-sm focus:outline-none focus:border-[var(--accent)]"
+          className="field min-w-0 text-center"
         />
       </label>
       <label className="flex min-w-0 flex-col gap-1">
-        <span className="text-[11px] text-muted">RPE</span>
+        <span className="text-xs text-muted">RPE</span>
         <input
           type="number"
           inputMode="decimal"
@@ -391,14 +388,14 @@ function EditableSetRow({
             commitRpe(event.target.value);
           }}
           onBlur={() => setRpeStr(String(Math.min(10, Math.max(1, parseFloat(rpeStr) || 1))))}
-          className="w-full min-w-0 rounded border border-border bg-surface px-2 py-1.5 text-center text-sm focus:outline-none focus:border-[var(--accent)]"
+          className="field min-w-0 text-center"
         />
       </label>
       <button
         type="button"
         onClick={onDelete}
         aria-label={`Delete set ${set.set_number}`}
-        className="flex size-10 items-center justify-center rounded-full border border-red-400/20 text-red-300 hover:border-red-300/40 hover:text-red-200 sm:mb-0.5"
+        className="icon-btn hover:!text-bad sm:mb-0.5"
       >
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} className="size-3.5">
           <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />

@@ -1,5 +1,6 @@
 "use client";
 
+import { CHART_TICK } from "@/components/stats/chartTheme";
 import { use, type ReactNode } from "react";
 import useSWR from "swr";
 import type { HRZone, HRZoneSource } from "@/lib/hr-zones";
@@ -255,7 +256,7 @@ function buildPaceZoneDurations(
 function ChartSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
-      <div className="text-xs text-muted uppercase tracking-wider mb-2">{title}</div>
+      <h3 className="mb-2 text-sm font-medium text-soft">{title}</h3>
       {children}
     </div>
   );
@@ -286,10 +287,10 @@ function ChartTooltip({
   const detail = detailFormatter?.(value, point);
 
   return (
-    <div className="bg-[#1a1a1a] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs">
+    <div className="rounded-xl bg-raised px-3 py-2 text-xs">
       <div className="text-muted">{point?.t != null ? labelFormatter?.(point.t) : null}</div>
       <div className="font-medium text-white">{valueFormatter?.(value, point)}</div>
-      {detail && <div className="mt-0.5 text-[10px] text-muted">{detail}</div>}
+      {detail && <div className="mt-0.5 text-xs text-muted">{detail}</div>}
     </div>
   );
 }
@@ -307,21 +308,21 @@ function ElevationChart({ points, hasGrade, altMin, altMax, markers }: { points:
             </linearGradient>
           </defs>
           <XAxis dataKey="t" hide type="number" domain={["dataMin", "dataMax"]} />
-          <CartesianGrid stroke="#1f1f1f" vertical={false} />
-          <YAxis yAxisId="alt" tick={{ fill: "#666", fontSize: 10 }} tickLine={false} axisLine={false} domain={[altMin - 5, altMax + 5]} />
-          {hasGrade && <YAxis yAxisId="grade" orientation="right" tick={{ fill: "#666", fontSize: 10 }} tickLine={false} axisLine={false} tickFormatter={(v) => `${v}%`} domain={[-20, 20]} />}
+          <CartesianGrid stroke="rgba(255,255,255,0.08)" vertical={false} />
+          <YAxis yAxisId="alt" tick={CHART_TICK} tickLine={false} axisLine={false} domain={[altMin - 5, altMax + 5]} />
+          {hasGrade && <YAxis yAxisId="grade" orientation="right" tick={CHART_TICK} tickLine={false} axisLine={false} tickFormatter={(v) => `${v}%`} domain={[-20, 20]} />}
           <Tooltip content={<ChartTooltip labelFormatter={(t: number) => formatTime(t)} valueFormatter={(v: number) => `${Math.round(v)} m`} />} />
           {markers.map((x) => (
             <ReferenceLine key={x} x={x} yAxisId="alt" stroke="rgba(255,255,255,0.2)" strokeDasharray="3 4" strokeWidth={1} />
           ))}
           <Area yAxisId="alt" type="monotone" dataKey="altitude" stroke={CHART_ACCENT} strokeWidth={1.5} fill="url(#altGrad)" dot={false} connectNulls />
-          {hasGrade && <Line yAxisId="grade" type="monotone" dataKey="grade_smooth" stroke="#f97316" strokeWidth={1} dot={false} connectNulls opacity={0.6} />}
+          {hasGrade && <Line yAxisId="grade" type="monotone" dataKey="grade_smooth" stroke="#D4D4D4" strokeWidth={1} dot={false} connectNulls opacity={0.6} />}
         </ComposedChart>
       </ResponsiveContainer>
       {hasGrade && (
-        <div className="flex items-center gap-3 mt-1 text-[10px] text-muted">
+        <div className="flex items-center gap-3 mt-1 text-xs text-muted">
           <span className="flex items-center gap-1"><span className="inline-block w-3 h-0.5 bg-accent opacity-80" /> Elevation</span>
-          <span className="flex items-center gap-1"><span className="inline-block w-3 h-0.5 bg-orange-400 opacity-60" /> Grade %</span>
+          <span className="flex items-center gap-1"><span className="inline-block w-3 h-0.5 bg-[#D4D4D4] opacity-60" /> Grade %</span>
         </div>
       )}
     </ChartSection>
@@ -346,7 +347,7 @@ function HRChart({
   const { AreaChart, Area, XAxis, YAxis, Tooltip, ReferenceArea, ReferenceLine, CartesianGrid, ResponsiveContainer } = use(rechartsModule);
   const visibleAreas = zoneAreas?.filter((zone) => zone.y2 > zone.y1) ?? [];
   return (
-    <ChartSection title={`Heart Rate${hrZones ? " (zones)" : ""}`}>
+    <ChartSection title={`Heart rate${hrZones ? " (zones)" : ""}`}>
       <ResponsiveContainer width="100%" height={CHART_HEIGHT}>
         <AreaChart data={points} margin={{ top: 4, right: 6, left: -20, bottom: 0 }}>
           <defs>
@@ -356,8 +357,8 @@ function HRChart({
             </linearGradient>
           </defs>
           <XAxis dataKey="t" hide type="number" domain={["dataMin", "dataMax"]} />
-          <CartesianGrid stroke="#1f1f1f" vertical={false} />
-          <YAxis tick={{ fill: "#777", fontSize: 10 }} tickLine={false} axisLine={false} domain={[hrMin, hrMax]} />
+          <CartesianGrid stroke="rgba(255,255,255,0.08)" vertical={false} />
+          <YAxis tick={CHART_TICK} tickLine={false} axisLine={false} domain={[hrMin, hrMax]} />
           {visibleAreas.map((zone) => (
             <ReferenceArea key={`zone-area-${zone.label}`} y1={zone.y1} y2={zone.y2} fill={zone.fill} fillOpacity={0.16} strokeOpacity={0} />
           ))}
@@ -422,8 +423,8 @@ function PaceChart({
             </linearGradient>
           </defs>
           <XAxis dataKey="t" hide type="number" domain={["dataMin", "dataMax"]} />
-          <CartesianGrid stroke="#1f1f1f" vertical={false} />
-          <YAxis tick={{ fill: "#777", fontSize: 10 }} tickLine={false} axisLine={false} reversed tickFormatter={formatPaceLabel} domain={["dataMin - 0.3", "dataMax + 0.3"]} />
+          <CartesianGrid stroke="rgba(255,255,255,0.08)" vertical={false} />
+          <YAxis tick={CHART_TICK} tickLine={false} axisLine={false} reversed tickFormatter={formatPaceLabel} domain={["dataMin - 0.3", "dataMax + 0.3"]} />
           {zoneAreas?.flatMap((zone) => zone.y2 > zone.y1 ? [
             <ReferenceArea key={`pace-zone-area-${zone.label}`} y1={zone.y1} y2={zone.y2} fill={zone.color} fillOpacity={0.14} strokeOpacity={0} />
           ] : [])}
@@ -462,16 +463,16 @@ function ZoneDurationChart({ title, data }: { title: string; data: ZoneDurationD
       <div className="flex flex-col gap-2.5">
         {data.map((zone) => (
           <div key={zone.label} className="grid grid-cols-[2.75rem_minmax(0,1fr)_4.25rem] items-center gap-2">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-white/80">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-soft">
               <span className="size-2 shrink-0 rounded-sm" style={{ background: zone.color }} />
               <span>{zone.label}</span>
             </div>
             <div className="min-w-0">
-              <div className="mb-1 flex min-w-0 items-center justify-between gap-2 text-[10px]">
-                <span className="truncate text-white/65">{zone.name}</span>
+              <div className="mb-1 flex min-w-0 items-center justify-between gap-2 text-xs">
+                <span className="truncate text-muted">{zone.name}</span>
                 <span className="shrink-0 text-muted">{zone.range}</span>
               </div>
-              <div className="h-2 overflow-hidden rounded-full bg-white/[0.06]">
+              <div className="h-2 overflow-hidden rounded-full bg-fill">
                 <div
                   className="h-full rounded-full"
                   style={{
@@ -482,8 +483,8 @@ function ZoneDurationChart({ title, data }: { title: string; data: ZoneDurationD
               </div>
             </div>
             <div className="text-right tabular-nums">
-              <div className="text-[11px] font-medium text-white/85">{formatDurationCompact(zone.seconds)}</div>
-              <div className="text-[10px] text-muted">{Math.round(zone.percent)}%</div>
+              <div className="text-xs font-medium text-soft">{formatDurationCompact(zone.seconds)}</div>
+              <div className="text-xs text-muted">{Math.round(zone.percent)}%</div>
             </div>
           </div>
         ))}
@@ -505,8 +506,8 @@ function CadenceChart({ points, markers }: { points: Point[]; markers: number[] 
             </linearGradient>
           </defs>
           <XAxis dataKey="t" hide type="number" domain={["dataMin", "dataMax"]} />
-          <CartesianGrid stroke="#1f1f1f" vertical={false} />
-          <YAxis tick={{ fill: "#666", fontSize: 10 }} tickLine={false} axisLine={false} domain={["dataMin - 5", "dataMax + 5"]} />
+          <CartesianGrid stroke="rgba(255,255,255,0.08)" vertical={false} />
+          <YAxis tick={CHART_TICK} tickLine={false} axisLine={false} domain={["dataMin - 5", "dataMax + 5"]} />
           {markers.map((x) => (
             <ReferenceLine key={x} x={x} stroke="rgba(255,255,255,0.2)" strokeDasharray="3 4" strokeWidth={1} />
           ))}
@@ -531,8 +532,8 @@ function PowerChart({ points, markers }: { points: Point[]; markers: number[] })
             </linearGradient>
           </defs>
           <XAxis dataKey="t" hide type="number" domain={["dataMin", "dataMax"]} />
-          <CartesianGrid stroke="#1f1f1f" vertical={false} />
-          <YAxis tick={{ fill: "#666", fontSize: 10 }} tickLine={false} axisLine={false} />
+          <CartesianGrid stroke="rgba(255,255,255,0.08)" vertical={false} />
+          <YAxis tick={CHART_TICK} tickLine={false} axisLine={false} />
           {markers.map((x) => (
             <ReferenceLine key={x} x={x} stroke="rgba(255,255,255,0.2)" strokeDasharray="3 4" strokeWidth={1} />
           ))}

@@ -11,9 +11,10 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { Stat, StatGroup } from "@/components/ui/Stat";
 import type { ReactNode } from "react";
-import { CHART_LINE_TOOLTIP_PROPS, CHART_TOOLTIP_PROPS } from "@/components/stats/chartTheme";
-import { getStatsChartBucketDateKey, STATS_RANGE_LABELS, type TimeRange } from "@/lib/stats-ranges";
+import { CHART_LINE_TOOLTIP_PROPS, CHART_TOOLTIP_PROPS, CHART_GRID_PROPS, CHART_TICK, formatChartDate } from "@/components/stats/chartTheme";
+import { getStatsChartBucketDateKey, type TimeRange } from "@/lib/stats-ranges";
 import type { StatsOverviewSnapshot, WorkoutPersonalRecord } from "@/lib/queries/stats";
 import type { StrengthBalanceSummary } from "@/lib/strength-balance";
 import type { TrainingLoadPoint } from "@/lib/training-load";
@@ -119,13 +120,14 @@ function deltaLabel(current: number | null, previous: number | null | undefined)
   if (diff === 0) return "No change";
   if (previous === 0) return "New";
   const pct = Math.round((diff / Math.abs(previous)) * 100);
+  if (pct === 0) return "No change";
   return `${pct > 0 ? "+" : ""}${pct}%`;
 }
 
 function deltaTone(current: number | null, previous: number | null | undefined, lowerIsBetter = false): string {
-  if (current === null || previous === null || previous === undefined || current === previous) return "text-white/40";
+  if (current === null || previous === null || previous === undefined || current === previous) return "text-faint";
   const improved = lowerIsBetter ? current < previous : current > previous;
-  return improved ? "text-emerald-300" : "text-orange-300";
+  return improved ? "text-good" : "text-warn";
 }
 
 function formatElapsedTime(secs: number): string {
@@ -145,55 +147,19 @@ function SectionHeader({ title, detail }: { title: string; detail?: string }) {
   return (
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0">
-        <h3 className="text-sm font-medium">{title}</h3>
-        {detail && <p className="mt-1 text-xs text-muted">{detail}</p>}
+        <h2 className="section-title">{title}</h2>
+        {detail && <p className="mt-0.5 text-sm text-muted">{detail}</p>}
       </div>
     </div>
   );
 }
 
-function HeaderFact({
-  label,
-  value,
-  detail,
-  valueClass = "text-white",
-}: {
-  label: string;
-  value: string;
-  detail?: string;
-  valueClass?: string;
-}) {
+function StatDetail({ text, delta, tone }: { text: string; delta: string | null; tone: string }) {
   return (
-    <div className="min-w-0 border-l border-white/10 pl-3 first:border-l-0 first:pl-0 sm:pl-4">
-      <div className={`truncate text-sm font-semibold leading-tight sm:text-lg ${valueClass}`}>{value}</div>
-      <div className="mt-1 truncate text-[11px] text-muted">{label}</div>
-      {detail && <div className="mt-0.5 truncate text-[10px] text-white/35">{detail}</div>}
-    </div>
-  );
-}
-
-function MetricCard({
-  label,
-  value,
-  detail,
-  delta,
-  deltaClass = "text-white/40",
-}: {
-  label: string;
-  value: string;
-  detail: string;
-  delta?: string | null;
-  deltaClass?: string;
-}) {
-  return (
-    <div className="card min-w-0 p-3">
-      <div className="flex min-w-0 items-start justify-between gap-2">
-        <span className="min-w-0 text-xs leading-snug text-muted">{label}</span>
-        {delta !== undefined && <span className={`shrink-0 text-[11px] ${deltaClass}`}>{delta ?? "No prior"}</span>}
-      </div>
-      <div className="mt-2 break-words text-lg font-semibold leading-none sm:text-xl">{value}</div>
-      <div className="mt-1 text-[11px] text-white/40">{detail}</div>
-    </div>
+    <>
+      {text}
+      {delta && delta !== "No change" && <span className={`ml-2 font-medium ${tone}`}>{delta}</span>}
+    </>
   );
 }
 
@@ -202,7 +168,7 @@ function NotableItem({ label, value, detail }: { label: string; value: string; d
     <div className="min-w-0">
       <div className="text-xs text-muted">{label}</div>
       <div className="mt-2 break-words text-base font-semibold leading-snug">{value}</div>
-      <div className="mt-1 text-[11px] text-white/40">{detail}</div>
+      <div className="mt-1 text-xs text-faint">{detail}</div>
     </div>
   );
 }
@@ -219,13 +185,13 @@ function DomainRow({
   children?: ReactNode;
 }) {
   return (
-    <div className="grid gap-3 border-t border-white/10 py-4 first:border-t-0 first:pt-0 last:pb-0 lg:grid-cols-[11rem_minmax(0,1fr)_10rem] lg:items-center">
+    <div className="grid gap-3 border-t border-line py-4 first:border-t-0 first:pt-0 last:pb-0 lg:grid-cols-[11rem_minmax(0,1fr)_10rem] lg:items-center">
       <div className="flex min-w-0 items-start justify-between gap-3 lg:block">
         <div className="min-w-0">
           <div className="text-sm font-medium">{label}</div>
           <div className="mt-1 text-xs text-muted">{detail}</div>
         </div>
-        <div className="shrink-0 max-w-[44%] break-words text-right text-sm font-semibold lg:hidden">{value}</div>
+        <div className="shrink-0 max-w-[44%] break-words text-right text-sm font-semibold tabular-nums lg:hidden">{value}</div>
       </div>
       <div className="min-w-0">{children}</div>
       <div className="hidden break-words text-sm font-semibold lg:block lg:text-right">{value}</div>
@@ -235,7 +201,7 @@ function DomainRow({
 
 function EmptyChart({ label }: { label: string }) {
   return (
-    <div className="flex h-24 items-center justify-center rounded-md border border-white/10 bg-white/[0.02] text-xs text-muted">
+    <div className="flex h-24 items-center justify-center rounded-xl bg-fill text-sm text-muted">
       {label}
     </div>
   );
@@ -293,7 +259,7 @@ function buildWeekTimeline(
     .sort()
     .map((date) => ({
       date,
-      label: date.slice(5),
+      label: formatChartDate(date),
       load: Math.round(loadByDate.get(date) ?? 0),
       volume: volumeByDate.get(date) ?? 0,
       runs: runsByDate.get(date) ?? 0,
@@ -356,7 +322,7 @@ function buildSignals({
     signals.push({
       tone: balanceNudge.severity === "warning" ? "attention" : "neutral",
       label: "Balance",
-      value: workoutSummary.strengthBalance.score === null ? "--" : String(workoutSummary.strengthBalance.score),
+      value: workoutSummary.strengthBalance.score === null ? "—" : String(workoutSummary.strengthBalance.score),
       detail: balanceNudge.message,
     });
   }
@@ -402,15 +368,15 @@ function buildSignals({
 
 function SignalRow({ signal }: { signal: Signal }) {
   const toneClass =
-    signal.tone === "good" ? "text-emerald-300" : signal.tone === "attention" ? "text-orange-300" : "text-white/60";
+    signal.tone === "good" ? "text-good" : signal.tone === "attention" ? "text-warn" : "text-muted";
 
   return (
-    <div className="grid gap-1 border-t border-white/10 py-3 first:border-t-0 first:pt-0 last:pb-0 sm:grid-cols-[7rem_5rem_minmax(0,1fr)] sm:gap-2 sm:items-start">
-      <div className="flex min-w-0 items-baseline justify-between gap-3 sm:contents">
-        <div className="text-xs font-medium uppercase tracking-wider text-white/35">{signal.label}</div>
+    <div className="grid gap-1 border-t border-line py-3 first:border-t-0 first:pt-0 last:pb-0">
+      <div className="flex min-w-0 items-baseline justify-between gap-3">
+        <div className="text-sm font-medium text-soft">{signal.label}</div>
         <div className={`shrink-0 text-sm font-semibold ${toneClass}`}>{signal.value}</div>
       </div>
-      <div className="text-sm text-white/65">{signal.detail}</div>
+      <div className="text-sm text-muted">{signal.detail}</div>
     </div>
   );
 }
@@ -425,8 +391,8 @@ function WeekTimeline({
   if (rows.length === 0) return <p className="text-sm text-muted">No timeline data for this week.</p>;
 
   return (
-    <div className="overflow-hidden rounded-md border border-white/10">
-      <div className="divide-y divide-white/10 sm:hidden">
+    <div className="overflow-hidden rounded-xl bg-fill">
+      <div className="divide-y divide-line sm:hidden">
         {rows.map((row) => {
           const planLabel =
             row.plan.missed > 0
@@ -438,28 +404,28 @@ function WeekTimeline({
               : row.plan.skipped > 0
               ? `${row.plan.skipped} skipped`
               : "Open";
-          const planClass = row.plan.missed > 0 ? "text-orange-300" : row.plan.completed > 0 ? "text-emerald-300" : "text-white/55";
+          const planClass = row.plan.missed > 0 ? "text-warn" : row.plan.completed > 0 ? "text-good" : "text-muted";
           const volume = row.volume > 0 ? `${formatDisplayWeight(row.volume)} ${weightUnit(units)}` : "0";
 
           return (
             <div key={row.date} className="grid grid-cols-[3.25rem_minmax(0,1fr)_3.5rem] items-center gap-3 px-3 py-2.5 text-sm">
-              <div className="font-medium text-white/80">{row.label}</div>
+              <div className="font-medium text-soft">{row.label}</div>
               <div className="min-w-0">
                 <div className={`truncate font-medium ${planClass}`}>{planLabel}</div>
-                <div className="mt-0.5 truncate text-[11px] text-white/40">
-                  {volume} - {row.runs} run{row.runs === 1 ? "" : "s"}
+                <div className="mt-0.5 truncate text-xs text-faint">
+                  {volume}, {row.runs} run{row.runs === 1 ? "" : "s"}
                 </div>
               </div>
               <div className="text-right">
-                <div className="text-[10px] uppercase tracking-wider text-white/30">Load</div>
-                <div className="text-sm font-semibold text-white/70">{row.load}</div>
+                <div className="text-xs text-faint">Load</div>
+                <div className="text-sm font-semibold text-soft">{row.load}</div>
               </div>
             </div>
           );
         })}
       </div>
       <div className="hidden sm:block">
-        <div className="grid grid-cols-[4.5rem_1fr_1fr_1fr_1fr] border-b border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] uppercase tracking-wider text-white/35">
+        <div className="grid grid-cols-[4.5rem_1fr_1fr_1fr_1fr] border-b border-line px-3 py-2 text-xs text-faint">
           <div>Day</div>
           <div>Plan</div>
           <div>Load</div>
@@ -477,15 +443,15 @@ function WeekTimeline({
               : row.plan.skipped > 0
               ? `${row.plan.skipped} skipped`
               : "Open";
-          const planClass = row.plan.missed > 0 ? "text-orange-300" : row.plan.completed > 0 ? "text-emerald-300" : "text-white/50";
+          const planClass = row.plan.missed > 0 ? "text-warn" : row.plan.completed > 0 ? "text-good" : "text-muted";
 
           return (
-            <div key={row.date} className="grid grid-cols-[4.5rem_1fr_1fr_1fr_1fr] gap-1 border-t border-white/10 px-3 py-2 text-sm first:border-t-0">
-              <div className="font-medium text-white/80">{row.label}</div>
+            <div key={row.date} className="grid grid-cols-[4.5rem_1fr_1fr_1fr_1fr] gap-1 border-t border-line px-3 py-2 text-sm first:border-t-0">
+              <div className="font-medium text-soft">{row.label}</div>
               <div className={planClass}>{planLabel}</div>
-              <div className="text-white/60">{row.load}</div>
-              <div className="text-white/60">{formatDisplayWeight(row.volume)} {row.volume > 0 ? weightUnit(units) : ""}</div>
-              <div className="text-white/60">{row.runs}</div>
+              <div className="text-muted">{row.load}</div>
+              <div className="text-muted">{formatDisplayWeight(row.volume)} {row.volume > 0 ? weightUnit(units) : ""}</div>
+              <div className="text-muted">{row.runs}</div>
             </div>
           );
         })}
@@ -513,7 +479,6 @@ export default function OverviewTab({
   trendBadge,
 }: Props) {
   const plan = summarizeAdherence(adherence);
-  const rangeLabel = STATS_RANGE_LABELS[timeRange];
   const signals = buildSignals({ current, previous, plan, workoutSummary, workoutPersonalRecords, personalRecords, latestLoad, trendBadge });
   const weekTimeline = timeRange === "week" ? buildWeekTimeline(trainingLoad, volumeChartData, runningData, adherence) : [];
   const loadTimeline = timeRange === "week" ? [] : buildGroupedLoadData(timeRange, trainingLoad);
@@ -529,13 +494,13 @@ export default function OverviewTab({
       startTime: record.startTime,
       recordedAt: record.startTime,
       label: record.effortName,
-      detail: `${formatElapsedTime(record.elapsedTime)} on ${record.date}`,
+      detail: `${formatElapsedTime(record.elapsedTime)} on ${formatChartDate(record.date)}`,
     })),
     ...workoutPersonalRecords.map((record): LatestPersonalRecord => ({
       startTime: record.startTime,
       recordedAt: record.setCreatedAt,
       label: record.exerciseName,
-      detail: `${formatWeight(record.e1rm, units)} ${weightUnit(units)} e1RM on ${record.date}`,
+      detail: `${formatWeight(record.e1rm, units)} ${weightUnit(units)} e1RM on ${formatChartDate(record.date)}`,
     })),
   ];
   const latestPr = allPrs.reduce<LatestPersonalRecord | null>((latest, record) => {
@@ -546,65 +511,44 @@ export default function OverviewTab({
   }, null);
 
   return (
-    <div className="flex flex-col gap-4 sm:gap-5">
-      <section className="border-b border-white/10 pb-4">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div className="min-w-0">
-            <div className="text-xs font-medium uppercase tracking-wider text-muted">{rangeLabel}</div>
-            <h2 className="mt-2 text-2xl font-semibold tracking-normal">Overview</h2>
-            <p className="mt-2 max-w-3xl text-sm text-white/55">
-              {current.totalSessions} sessions, {current.activeDays} active days, {plan.rate === null ? "no planned sessions" : `${plan.rate}% plan adherence`}.
-            </p>
-          </div>
-          <div className="grid grid-cols-3 gap-0 lg:min-w-[20rem] lg:text-right">
-            <HeaderFact
-              label="Load"
-              value={tsbInfo?.label ?? "No data"}
-              detail={latestLoad ? `TSB ${latestLoad.tsb > 0 ? "+" : ""}${latestLoad.tsb}` : undefined}
-              valueClass={tsbInfo?.color ?? "text-white/70"}
-            />
-            <HeaderFact label="Plan" value={`${plan.completed}/${plan.planned || 0}`} />
-            <HeaderFact label="Weigh-ins" value={String(current.weighIns)} />
-          </div>
-        </div>
-      </section>
+    <div className="flex flex-col gap-4 sm:gap-4">
+      <StatGroup className="grid-cols-2 xl:grid-cols-4">
+        <Stat
+          size="lg"
+          label="Training days"
+          value={current.activeDays}
+          detail={<StatDetail text={`${current.totalSessions} sessions`} delta={deltaLabel(current.activeDays, previous?.activeDays)} tone={deltaTone(current.activeDays, previous?.activeDays)} />}
+        />
+        <Stat
+          size="lg"
+          label="Lifted volume"
+          value={current.totalVolume === 0 ? "—" : formatWeight(current.totalVolume, units)}
+          unit={current.totalVolume === 0 ? undefined : weightUnit(units)}
+          detail={<StatDetail text={`${current.totalSets} sets`} delta={deltaLabel(current.totalVolume, previous?.totalVolume)} tone={deltaTone(current.totalVolume, previous?.totalVolume)} />}
+        />
+        <Stat
+          size="lg"
+          label="Run distance"
+          value={current.runCount === 0 ? "—" : formatDistance(current.runDistanceKm, units)}
+          unit={current.runCount === 0 ? undefined : distanceUnit(units)}
+          detail={<StatDetail text={`${current.runCount} run${current.runCount === 1 ? "" : "s"}`} delta={deltaLabel(current.runDistanceKm, previous?.runDistanceKm)} tone={deltaTone(current.runDistanceKm, previous?.runDistanceKm)} />}
+        />
+        <Stat
+          size="lg"
+          label="Body weight"
+          value={current.bodyWeight === null ? "—" : formatWeight(current.bodyWeight, units)}
+          unit={current.bodyWeight === null ? undefined : weightUnit(units)}
+          detail={current.bodyWeightDelta === null
+            ? "No weigh-ins"
+            : `${current.bodyWeightDelta > 0 ? "+" : ""}${formatWeight(current.bodyWeightDelta, units)} ${weightUnit(units)} in this range`}
+        />
+      </StatGroup>
 
-      <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
-        <MetricCard
-          label="Training Days"
-          value={String(current.activeDays)}
-          delta={deltaLabel(current.activeDays, previous?.activeDays)}
-          deltaClass={deltaTone(current.activeDays, previous?.activeDays)}
-          detail={`${current.totalSessions} logged sessions`}
-        />
-        <MetricCard
-          label={`Lifted Volume (${weightUnit(units)})`}
-          value={current.totalVolume === 0 ? "--" : formatWeight(current.totalVolume, units)}
-          delta={deltaLabel(current.totalVolume, previous?.totalVolume)}
-          deltaClass={deltaTone(current.totalVolume, previous?.totalVolume)}
-          detail={`${current.totalSets} total sets`}
-        />
-        <MetricCard
-          label={`Run Distance (${distanceUnit(units)})`}
-          value={current.runCount === 0 ? "--" : formatDistance(current.runDistanceKm, units)}
-          delta={deltaLabel(current.runDistanceKm, previous?.runDistanceKm)}
-          deltaClass={deltaTone(current.runDistanceKm, previous?.runDistanceKm)}
-          detail={`${current.runCount} run${current.runCount === 1 ? "" : "s"}`}
-        />
-        <MetricCard
-          label={`Body Weight (${weightUnit(units)})`}
-          value={current.bodyWeight === null ? "--" : formatWeight(current.bodyWeight, units)}
-          delta={deltaLabel(current.bodyWeightDelta, previous?.bodyWeightDelta)}
-          deltaClass="text-white/40"
-          detail={current.bodyWeightDelta === null ? "No range change" : `${current.bodyWeightDelta > 0 ? "+" : ""}${formatWeight(current.bodyWeightDelta, units)} ${weightUnit(units)}`}
-        />
-      </div>
-
-      <div className="grid gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(20rem,0.65fr)]">
-        <section className="card p-4">
+      <div className="grid gap-4 sm:gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(20rem,0.65fr)]">
+        <section className="card p-5">
           <SectionHeader
             title="Workload"
-            detail={timeRange === "week" ? "Daily breakdown for the selected week." : "Training load grouped across the selected range."}
+            detail={timeRange === "week" ? "Day by day" : "Training load over time"}
           />
           <div className="mt-4">
             {timeRange === "week" ? (
@@ -613,11 +557,11 @@ export default function OverviewTab({
               <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={loadTimeline}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1F1F1F" />
-                    <XAxis dataKey="period" tick={{ fill: "#666", fontSize: 10 }} tickLine={false} tickFormatter={(v) => String(v).slice(5)} />
+                    <CartesianGrid {...CHART_GRID_PROPS} />
+                    <XAxis dataKey="period" tick={CHART_TICK} tickLine={false} tickFormatter={formatChartDate} />
                     <YAxis hide />
                     <Tooltip {...CHART_TOOLTIP_PROPS} formatter={(v) => [v, "Training Load"]} />
-                    <Bar dataKey="load" fill="var(--accent, #3B82F6)" radius={[3, 3, 0, 0]} />
+                    <Bar maxBarSize={36} dataKey="load" fill="var(--accent)" radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -627,8 +571,8 @@ export default function OverviewTab({
           </div>
         </section>
 
-        <section className="card p-4">
-          <SectionHeader title="Status" detail="Notable changes in this range." />
+        <section className="card p-5">
+          <SectionHeader title="What changed" />
           <div className="mt-4">
             {signals.length > 0 ? signals.map((signal) => <SignalRow key={`${signal.label}-${signal.detail}`} signal={signal} />) : (
               <p className="text-sm text-muted">No notable changes for this range.</p>
@@ -637,8 +581,8 @@ export default function OverviewTab({
         </section>
       </div>
 
-      <section className="card p-4">
-        <SectionHeader title="Training Areas" detail="Strength, running, body, and load context." />
+      <section className="card p-5">
+        <SectionHeader title="Training areas" />
         <div className="mt-4">
           <DomainRow
             label="Strength"
@@ -652,7 +596,7 @@ export default function OverviewTab({
                     <XAxis dataKey="period" hide />
                     <YAxis hide />
                     <Tooltip {...CHART_TOOLTIP_PROPS} formatter={(v) => [`${v} ${weightUnit(units)}`, "Volume"]} />
-                    <Bar dataKey="volume" fill="var(--accent, #3B82F6)" radius={[2, 2, 0, 0]} />
+                    <Bar maxBarSize={36} dataKey="volume" fill="var(--accent)" radius={[2, 2, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -661,7 +605,7 @@ export default function OverviewTab({
 
           <DomainRow
             label="Running"
-            detail={`${current.runCount} runs, best pace ${current.bestPace ? formatPace(current.bestPace, units) : "--"}`}
+            detail={`${current.runCount} runs, best pace ${current.bestPace ? formatPace(current.bestPace, units) : "—"}`}
             value={`${formatDistance(current.runDistanceKm, units)} ${distanceUnit(units)}`}
           >
             {runChartData.length > 0 ? (
@@ -671,7 +615,7 @@ export default function OverviewTab({
                     <XAxis dataKey="date" hide />
                     <YAxis hide />
                     <Tooltip {...CHART_TOOLTIP_PROPS} formatter={(v) => [`${v} ${distanceUnit(units)}`, "Distance"]} />
-                    <Bar dataKey="dist" fill="#22c55e" radius={[2, 2, 0, 0]} />
+                    <Bar maxBarSize={36} dataKey="dist" fill="var(--accent)" radius={[2, 2, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -681,16 +625,16 @@ export default function OverviewTab({
           <DomainRow
             label="Body"
             detail={`${current.weighIns} weigh-ins, ${trendBadge.label.toLowerCase()}`}
-            value={current.bodyWeight === null ? "--" : `${formatWeight(current.bodyWeight, units)} ${weightUnit(units)}`}
+            value={current.bodyWeight === null ? "—" : `${formatWeight(current.bodyWeight, units)} ${weightUnit(units)}`}
           >
             {bodyChartData.length > 0 ? (
               <div className="h-24">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={bodyChartData}>
                     <XAxis dataKey="date" hide />
-                    <YAxis hide />
+                    <YAxis hide domain={["dataMin - 1", "dataMax + 1"]} />
                     <Tooltip {...CHART_LINE_TOOLTIP_PROPS} />
-                    <Line type="monotone" dataKey="rolling" stroke="var(--accent, #3B82F6)" strokeWidth={2} dot={false} />
+                    <Line type="monotone" dataKey="rolling" stroke="var(--accent)" strokeWidth={2} dot={false} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
@@ -698,9 +642,9 @@ export default function OverviewTab({
           </DomainRow>
 
           <DomainRow
-            label="Load & Plan"
-            detail={`${plan.completed}/${plan.planned || 0} planned done`}
-            value={latestLoad ? `TSB ${latestLoad.tsb}` : "--"}
+            label="Load and plan"
+            detail={`${tsbInfo ? `${tsbInfo.label}, ` : ""}${plan.completed} of ${plan.planned} planned sessions done`}
+            value={latestLoad ? `TSB ${latestLoad.tsb}` : "—"}
           >
             {trainingLoad.length > 0 ? (
               <div className="h-24">
@@ -709,7 +653,7 @@ export default function OverviewTab({
                     <XAxis dataKey="date" hide />
                     <YAxis hide />
                     <Tooltip {...CHART_LINE_TOOLTIP_PROPS} formatter={(v) => [v, "Form (TSB)"]} />
-                    <Line type="monotone" dataKey="tsb" stroke="#a855f7" strokeWidth={2} dot={false} />
+                    <Line type="monotone" dataKey="tsb" stroke="var(--accent)" strokeWidth={2} dot={false} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
@@ -718,27 +662,27 @@ export default function OverviewTab({
         </div>
       </section>
 
-      <section className="card p-4">
-        <SectionHeader title="Range Leaders" detail="Top items from the selected range." />
+      <section className="card p-5">
+        <SectionHeader title="Highlights" />
         <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4 xl:grid-cols-4">
           <NotableItem
-            label="Top Exercise"
-            value={topExercise?.name ?? "--"}
-            detail={topExercise ? `${formatWeight(topExercise.volume, units)} ${weightUnit(units)} - ${topExercise.sets} sets` : "No strength volume"}
+            label="Top exercise"
+            value={topExercise?.name ?? "—"}
+            detail={topExercise ? `${formatWeight(topExercise.volume, units)} ${weightUnit(units)}, ${topExercise.sets} sets` : "No strength volume"}
           />
           <NotableItem
-            label="Best Volume Period"
-            value={highestVolumePeriod ? highestVolumePeriod.period.slice(5) : "--"}
+            label="Highest volume"
+            value={highestVolumePeriod ? formatChartDate(highestVolumePeriod.period) : "—"}
             detail={highestVolumePeriod ? `${formatDisplayWeight(highestVolumePeriod.volume)} ${weightUnit(units)}` : "No volume chart data"}
           />
           <NotableItem
-            label="Longest Run"
-            value={longestRun?.distance ? formatDistance(longestRun.distance / 1000, units) : "--"}
-            detail={longestRun?.date ?? "No runs"}
+            label="Longest run"
+            value={longestRun?.distance ? `${formatDistance(longestRun.distance / 1000, units)} ${distanceUnit(units)}` : "—"}
+            detail={longestRun ? formatChartDate(longestRun.date) : "No runs"}
           />
           <NotableItem
             label="Latest PR"
-            value={latestPr?.label ?? "--"}
+            value={latestPr?.label ?? "—"}
             detail={latestPr?.detail ?? "No PRs in range"}
           />
         </div>

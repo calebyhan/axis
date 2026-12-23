@@ -5,20 +5,35 @@
 :root {
   --accent: #3B82F6;
   --accent-rgb: 59, 130, 246;
-  --background: #050505;
-  --background-elevated: rgba(255, 255, 255, 0.05);
-  --surface: rgba(18, 18, 18, 0.72);
-  --surface-strong: rgba(20, 20, 20, 0.9);
-  --surface-soft: rgba(255, 255, 255, 0.03);
-  --border: rgba(255, 255, 255, 0.1);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --muted: #9a9a9a;
-  --shadow-lg: 0 28px 80px rgba(0, 0, 0, 0.42);
-  --shadow-md: 0 20px 44px rgba(0, 0, 0, 0.28);
+  --accent-fill: rgba(var(--accent-rgb), 0.16);
+  --on-accent: #FFFFFF;
+
+  /* One card surface on true black. `raised` is for things that float above cards. */
+  --background: #000000;
+  --surface: #151515;
+  --raised: #1F1F1F;
+  --fill: rgba(255, 255, 255, 0.07);
+  --fill-strong: rgba(255, 255, 255, 0.14);
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.2);
+
+  /* White is for values and titles; the rest steps down. Faint still clears 4.5:1 on surface. */
+  --text-soft: #D4D4D4;
+  --text-muted: #A3A3A3;
+  --text-faint: #858585;
+
+  --good: #4ADE80;
+  --good-fill: rgba(74, 222, 128, 0.12);
+  --warn: #FBBF24;
+  --warn-fill: rgba(251, 191, 36, 0.12);
+  --bad: #F87171;
+  --bad-fill: rgba(248, 113, 113, 0.12);
+
+  --font-text: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
 }
 
-[data-accent="green"] { --accent: #22C55E; --accent-rgb: 34, 197, 94; }
-[data-accent="orange"] { --accent: #F97316; --accent-rgb: 249, 115, 22; }
+[data-accent="green"] { --accent: #22C55E; --accent-rgb: 34, 197, 94; --on-accent: #052E13; }
+[data-accent="orange"] { --accent: #F97316; --accent-rgb: 249, 115, 22; --on-accent: #2B1000; }
 [data-accent="purple"] { --accent: #A855F7; --accent-rgb: 168, 85, 247; }
 
 * {
@@ -37,11 +52,20 @@ html {
 html, body {
   background: var(--background);
   color: #FFFFFF;
-  font-family: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont,
-    var(--font-geist-sans, Inter, system-ui, sans-serif);
+  color-scheme: dark;
+  font-family: var(--font-text);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   min-height: 100%;
+}
+
+/* The app-wide user-select: none above also blocks caret placement in iOS Safari fields. */
+input,
+textarea,
+.selectable,
+.selectable * {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 button, a, [role="button"] {
@@ -66,7 +90,7 @@ select:focus-visible,
 @media (pointer: coarse) {
   button,
   [role="button"],
-  input,
+  input:not(.switch),
   select,
   textarea {
     min-height: 2.75rem;
@@ -79,22 +103,8 @@ select:focus-visible,
 
   nav a,
   a.card,
-  a.glass-button {
+  a.btn {
     min-height: 2.75rem;
-  }
-}
-
-@media (max-width: 767px) {
-  .text-white\/30,
-  .text-white\/35,
-  .text-white\/38,
-  .text-white\/40 {
-    color: rgba(255, 255, 255, 0.56);
-  }
-
-  .text-white\/45,
-  .text-white\/48 {
-    color: rgba(255, 255, 255, 0.62);
   }
 }
 
@@ -154,9 +164,9 @@ body {
     pointer-events: none;
     background: linear-gradient(
       180deg,
-      rgba(5, 5, 5, 0.92) 0%,
-      rgba(5, 5, 5, 0.7) 56%,
-      rgba(5, 5, 5, 0) 100%
+      rgba(0, 0, 0, 0.92) 0%,
+      rgba(0, 0, 0, 0.7) 56%,
+      rgba(0, 0, 0, 0) 100%
     );
   }
 }
@@ -174,9 +184,9 @@ body {
     pointer-events: none;
     background: linear-gradient(
       180deg,
-      rgba(5, 5, 5, 0.92) 0%,
-      rgba(5, 5, 5, 0.7) 56%,
-      rgba(5, 5, 5, 0) 100%
+      rgba(0, 0, 0, 0.92) 0%,
+      rgba(0, 0, 0, 0.7) 56%,
+      rgba(0, 0, 0, 0) 100%
     );
   }
 }
@@ -203,7 +213,7 @@ body {
   }
 
   .app-main {
-    margin-left: 16rem;
+    margin-left: 14rem;
     padding-bottom: 0;
   }
 }
@@ -226,7 +236,7 @@ body {
     left: 0;
     width: var(--mobile-landscape-rail-w);
     border-top: 0;
-    border-right: 1px solid #1F1F1F;
+    border-right: 1px solid var(--line);
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px) !important;
   }
@@ -265,141 +275,179 @@ body {
 .border-accent { border-color: var(--accent); }
 .ring-accent { --tw-ring-color: var(--accent); }
 
-/* Card base */
-.card {
-  background: var(--surface-strong);
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-}
+@layer components {
+  .card {
+    background: var(--surface);
+    border-radius: 1rem;
+  }
 
-.card-soft {
-  background: var(--surface-soft);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 0.75rem;
-}
+  .page-shell {
+    width: min(100%, 72rem);
+    margin: 0 auto;
+    padding: var(--top-h) max(1rem, env(safe-area-inset-right, 0px)) calc(var(--nav-h) + 1.5rem) max(1rem, env(safe-area-inset-left, 0px));
+  }
 
-.page-shell {
-  width: min(100%, 72rem);
-  margin: 0 auto;
-  padding: var(--top-h) max(1rem, env(safe-area-inset-right, 0px)) var(--nav-h) max(1rem, env(safe-area-inset-left, 0px));
+  .page-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .page-title {
+    font-size: 1.875rem;
+    line-height: 1.15;
+    font-weight: 700;
+    letter-spacing: -0.022em;
+  }
+
+  /* Names a card or a group of cards. */
+  .section-title {
+    font-size: 1rem;
+    line-height: 1.375rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  /* Measured values. Semi-condensed so a row of stats fits on a phone at a readable size. */
+  .figure {
+    font-family: var(--font-figure), var(--font-text);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+    line-height: 1.05;
+  }
+
+  .figure-unit {
+    margin-left: 0.2em;
+    font-family: var(--font-text);
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0.625rem 1rem;
+    border-radius: 0.75rem;
+    background: var(--fill);
+    color: #FFFFFF;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    transition: background-color 150ms ease, opacity 150ms ease;
+  }
+
+  .btn:hover:not(:disabled) { background: var(--fill-strong); }
+  .btn:active:not(:disabled) { opacity: 0.8; }
+  .btn:disabled { opacity: 0.45; }
+
+  .btn-primary { background: var(--accent); color: var(--on-accent); }
+  .btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, white); }
+
+  .btn-danger { background: var(--bad-fill); color: var(--bad); }
+  .btn-danger:hover:not(:disabled) { background: rgba(248, 113, 113, 0.2); }
+
+  .btn-sm {
+    min-height: 2.25rem;
+    padding: 0.375rem 0.75rem;
+    border-radius: 0.625rem;
+    font-size: 0.8125rem;
+  }
+
+  .icon-btn {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 9999px;
+    background: var(--fill);
+    color: var(--text-soft);
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+
+  .icon-btn:hover:not(:disabled) { background: var(--fill-strong); color: #FFFFFF; }
+  .icon-btn:disabled { opacity: 0.45; }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.25rem;
+    padding: 0.25rem 0.75rem;
+    border-radius: 9999px;
+    background: var(--fill);
+    color: var(--text-soft);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+
+  .chip[aria-pressed="true"] { background: #FFFFFF; color: #000000; }
+
+  .field {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.625rem 0.875rem;
+    border: 1px solid transparent;
+    border-radius: 0.75rem;
+    background: var(--fill);
+    color: #FFFFFF;
+    transition: border-color 150ms ease;
+  }
+
+  .field::placeholder { color: var(--text-faint); }
+  .field:focus { outline: none; border-color: var(--accent); }
+
+  .switch {
+    position: relative;
+    flex-shrink: 0;
+    width: 2.75rem;
+    height: 1.625rem;
+    min-height: 0;
+    appearance: none;
+    border-radius: 9999px;
+    background: var(--fill-strong);
+    cursor: pointer;
+    transition: background-color 150ms ease;
+  }
+
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 0.125rem;
+    left: 0.125rem;
+    width: 1.375rem;
+    height: 1.375rem;
+    border-radius: 9999px;
+    background: #FFFFFF;
+    transition: transform 150ms ease;
+  }
+
+  .switch:checked { background: var(--accent); }
+  .switch:checked::after { transform: translateX(1.125rem); }
+  .switch:disabled { opacity: 0.4; cursor: default; }
+
+  /* Rows that open something, inside a card. */
+  .row-hover { transition: background-color 150ms ease; }
+  .row-hover:hover { background: rgba(255, 255, 255, 0.03); }
+  .row-hover:active { background: var(--fill); }
 }
 
 ::selection {
-  background: transparent;
+  background: rgba(var(--accent-rgb), 0.4);
 }
 
 @media (min-width: 768px) {
   .page-shell {
-    padding-left: 1rem;
-  }
-}
-
-.page-header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-}
-
-.page-kicker {
-  color: rgba(255, 255, 255, 0.55);
-  font-size: 0.72rem;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  margin-bottom: 0.6rem;
-}
-
-.page-title {
-  font-size: clamp(1.9rem, 4vw, 3rem);
-  line-height: 1;
-  font-weight: 600;
-  letter-spacing: 0;
-}
-
-.page-subtitle {
-  color: var(--muted);
-  font-size: 0.95rem;
-  line-height: 1.5;
-  max-width: 34rem;
-  margin-top: 0.7rem;
-}
-
-.section-label {
-  color: rgba(255, 255, 255, 0.52);
-  font-size: 0.72rem;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  margin-bottom: 0.8rem;
-}
-
-.glass-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  min-height: 2.75rem;
-  border-radius: 0.75rem;
-  padding: 0.85rem 1.1rem;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.04);
-  color: white;
-  transition: transform 180ms ease, border-color 180ms ease, background 180ms ease, opacity 180ms ease;
-}
-
-.glass-button:hover {
-  transform: translateY(-1px);
-  border-color: rgba(255, 255, 255, 0.18);
-}
-
-.glass-button-primary {
-  background: color-mix(in srgb, var(--accent) 76%, #0f0f0f 24%);
-  border-color: color-mix(in srgb, var(--accent) 60%, rgba(255, 255, 255, 0.12));
-}
-
-.glass-input {
-  width: 100%;
-  border-radius: 1rem;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02)),
-    rgba(255, 255, 255, 0.02);
-  padding: 0.9rem 1rem;
-  color: white;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
-  transition: border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
-}
-
-.glass-input::placeholder {
-  color: rgba(255, 255, 255, 0.28);
-}
-
-.glass-input:focus {
-  outline: none;
-  border-color: color-mix(in srgb, var(--accent) 65%, white 10%);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
-}
-
-.surface-hover {
-  transition: transform 180ms ease, border-color 180ms ease, background 180ms ease;
-}
-
-.surface-hover:hover {
-  transform: translateY(-1px);
-  border-color: var(--border-strong);
-}
-
-@media (min-width: 768px) {
-  .page-shell {
-    padding: var(--top-h) 1.5rem 2.25rem;
     --top-h: 2rem;
-  }
-}
-
-@media (max-width: 767px) {
-  .page-header {
-    align-items: flex-start;
-    flex-direction: column;
+    padding: var(--top-h) 2rem 2.5rem;
   }
 }
 
@@ -433,33 +481,33 @@ body {
   transform-origin: top right;
 }
 
-/* Leaflet tile seams can show up as hairline grid artifacts on dark basemaps. */
-.leaflet-container {
-  background: #050505;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
-.leaflet-container .leaflet-tile {
-  outline: 1px solid transparent;
+.leaflet-container {
+  background: var(--surface);
 }
 
 .leaflet-container .leaflet-control-zoom {
   border: 0;
   margin: 0;
   overflow: hidden;
-  border-radius: 1rem;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(18px) saturate(150%);
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border-radius: 0.75rem;
 }
 
 .leaflet-container .leaflet-control-zoom a {
   width: 2.5rem;
   height: 2.5rem;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04)),
-    rgba(12, 12, 12, 0.82);
-  color: rgba(255, 255, 255, 0.88);
+  border: 0;
+  background: var(--raised);
+  color: #FFFFFF;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -467,39 +515,32 @@ body {
   font-size: 1.15rem;
   font-weight: 500;
   text-indent: 0;
-  transition: background 180ms ease, border-color 180ms ease, color 180ms ease, transform 180ms ease;
 }
 
 .leaflet-container .leaflet-control-zoom a + a {
-  border-top: 0;
+  border-top: 1px solid var(--line);
 }
 
 .leaflet-container .leaflet-control-zoom a:hover,
 .leaflet-container .leaflet-control-zoom a:focus {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.06)),
-    rgba(18, 18, 18, 0.92);
-  border-color: rgba(255, 255, 255, 0.16);
-  color: #fff;
-}
-
-.leaflet-container .leaflet-control-zoom a:focus {
-  outline: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
-}
-
-.leaflet-container .leaflet-control-zoom a:first-child {
-  border-top-left-radius: 1rem;
-  border-top-right-radius: 1rem;
-}
-
-.leaflet-container .leaflet-control-zoom a:last-child {
-  border-bottom-left-radius: 1rem;
-  border-bottom-right-radius: 1rem;
+  background: #2C2C2C;
+  color: #FFFFFF;
 }
 
 .leaflet-container .leaflet-control-zoom a.leaflet-disabled {
-  background: rgba(20, 20, 20, 0.7);
-  color: rgba(255, 255, 255, 0.3);
-  border-color: rgba(255, 255, 255, 0.06);
+  background: var(--raised);
+  color: var(--text-faint);
+}
+
+/* The extra class outranks leaflet.css, which loads after this file. */
+.leaflet-container .leaflet-bottom .leaflet-control-attribution {
+  padding: 0.125rem 0.5rem;
+  border-top-left-radius: 0.5rem;
+  background: rgba(0, 0, 0, 0.6);
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+}
+
+.leaflet-container .leaflet-bottom .leaflet-control-attribution a {
+  color: inherit;
 }

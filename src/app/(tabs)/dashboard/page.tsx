@@ -18,7 +18,6 @@ import { CalendarStreak } from "@/components/dashboard/CalendarStreak";
 import { WeekChecklist } from "@/components/dashboard/WeekChecklist";
 import { BodyWeightSparkline } from "@/components/dashboard/BodyWeightSparkline";
 import { WeeklyMuscleCoverage } from "@/components/dashboard/WeeklyMuscleCoverage";
-import { WeeklyAdherence } from "@/components/dashboard/WeeklyAdherence";
 import { WeeklyAiSummaryCard } from "@/components/dashboard/WeeklyAiSummaryCard";
 import type { Activity, DayType, ScheduleOverride, WeeklyScheduleRow } from "@/types";
 
@@ -69,29 +68,25 @@ export default async function DashboardPage() {
   );
 
   return (
-    <div className="page-shell flex flex-col gap-5">
+    <div className="page-shell flex flex-col">
       <div className="page-header">
         <div>
           <h1 className="page-title">Dashboard</h1>
-          <p className="mt-2 text-sm text-white/55">
+          <p className="mt-1 text-sm text-muted">
             Hello, {displayName}. Today is {todayLabel}.
           </p>
         </div>
       </div>
 
-      <div className="mobile-landscape-stack grid gap-5 xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start">
-        <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-5">
-          <div className="order-1 grid gap-5 xl:order-none">
+      <div className="mobile-landscape-stack grid gap-4 xl:grid-cols-[minmax(0,1fr)_23rem] xl:items-start">
+        <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-4">
+          <div className="order-1 grid gap-4 xl:order-none">
+            <WeeklyStatsSummary {...weeklyStats} units={units} adherence={adherence} />
             <WeeklyAiSummaryCard
               weekStart={weekStart}
               initialContent={cachedWeeklySummary?.content ?? null}
               initialGeneratedAt={cachedWeeklySummary?.generated_at ?? null}
             />
-            <div className="card p-5 sm:p-6">
-              <div className="text-[11px] uppercase tracking-[0.24em] text-white/45 mb-3">This Week</div>
-              <WeeklyStatsSummary {...weeklyStats} units={units} />
-            </div>
-            <WeeklyAdherence adherence={adherence} />
           </div>
 
           <div className="order-2 xl:order-none">
@@ -108,7 +103,7 @@ export default async function DashboardPage() {
           </div>
         </div>
 
-        <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-5">
+        <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-4">
           <div className="order-3 xl:order-none">
             <WeekChecklist
               items={checklistItems}

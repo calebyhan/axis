@@ -15,6 +15,7 @@ import { formatDistance, formatPace, distanceUnit, formatWeight, weightUnit } fr
 import { RunStreams } from "@/components/activity/RunStreams";
 import { SplitsTable } from "@/components/activity/SplitsTable";
 import type { MuscleGroup, MuscleHeatmapDetails, BestEffort, Units, MuscleTag } from "@/types";
+import { Stat } from "@/components/ui/Stat";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -58,17 +59,17 @@ function achievementMeta(rank: number | null) {
     return {
       label: "Gold",
       detail: "PR",
-      dot: "bg-amber-300",
-      text: "text-amber-200",
-      row: "bg-amber-300/[0.045]",
+      dot: "bg-[#FCD34D]",
+      text: "text-warn",
+      row: "bg-warn-fill",
     };
   }
   if (rank === 2) {
     return {
       label: "Silver",
       detail: "2nd best",
-      dot: "bg-zinc-300",
-      text: "text-zinc-200",
+      dot: "bg-[#D4D4D8]",
+      text: "text-soft",
       row: "",
     };
   }
@@ -76,8 +77,8 @@ function achievementMeta(rank: number | null) {
     return {
       label: "Bronze",
       detail: "3rd best",
-      dot: "bg-orange-400",
-      text: "text-orange-200",
+      dot: "bg-[#FB923C]",
+      text: "text-warn",
       row: "",
     };
   }
@@ -94,13 +95,13 @@ function RunAchievements({ efforts, units }: { efforts: BestEffort[]; units: Uni
   return (
     <div>
       <div className="flex items-center justify-between gap-3 mb-2">
-        <div className="text-xs text-muted uppercase tracking-wider">Achievements</div>
+        <h2 className="section-title px-1">Achievements</h2>
         <div className="text-xs text-muted">
           {achievements.length} {achievements.length === 1 ? "medal" : "medals"}
         </div>
       </div>
       <div className="card overflow-hidden">
-        <div className="hidden sm:grid grid-cols-[5rem_minmax(0,1fr)_5.5rem_6.5rem] gap-3 px-3 py-2 text-[10px] text-muted uppercase tracking-wider border-b border-border">
+        <div className="hidden sm:grid grid-cols-[5rem_minmax(0,1fr)_5.5rem_6.5rem] gap-3 px-4 py-2.5 text-xs text-muted border-b border-line">
           <span>Medal</span>
           <span>Distance</span>
           <span className="text-right">Time</span>
@@ -116,7 +117,7 @@ function RunAchievements({ efforts, units }: { efforts: BestEffort[]; units: Uni
           return (
             <div
               key={`${effort.name}-${effort.pr_rank}`}
-              className={`grid gap-2 px-3 py-3 border-b border-border/50 last:border-0 sm:grid-cols-[5rem_minmax(0,1fr)_5.5rem_6.5rem] sm:items-center sm:gap-3 ${meta.row}`}
+              className={`grid gap-2 px-4 py-3 border-b border-line last:border-0 sm:grid-cols-[5rem_minmax(0,1fr)_5.5rem_6.5rem] sm:items-center sm:gap-3 ${meta.row}`}
             >
               <div className="flex items-center gap-2">
                 <span className={`size-2.5 rounded-full ${meta.dot}`} aria-hidden="true" />
@@ -127,11 +128,11 @@ function RunAchievements({ efforts, units }: { efforts: BestEffort[]; units: Uni
                 <div className="text-xs text-muted">{meta.detail}</div>
               </div>
               <div className="flex items-baseline justify-between gap-3 sm:block sm:text-right">
-                <span className="text-[10px] text-muted uppercase tracking-wider sm:hidden">Time</span>
+                <span className="text-xs text-muted sm:hidden">Time</span>
                 <span className="text-sm font-medium">{formatClockDuration(effort.elapsed_time)}</span>
               </div>
               <div className="flex items-baseline justify-between gap-3 sm:block sm:text-right">
-                <span className="text-[10px] text-muted uppercase tracking-wider sm:hidden">Pace</span>
+                <span className="text-xs text-muted sm:hidden">Pace</span>
                 <span className="text-sm text-muted">{pace}</span>
               </div>
             </div>
@@ -326,38 +327,34 @@ export default async function ActivityDetailPage({
   })();
 
   return (
-    <div className="page-shell flex flex-col gap-6">
-      {/* Header */}
+    <div className="page-shell flex flex-col gap-4">
       <div className="flex items-center gap-3">
-        <Link
-          href="/activity"
-          aria-label="Back to activity"
-          className="shrink-0 size-9 flex items-center justify-center rounded-full border border-white/10 text-white/55 hover:text-white hover:border-white/20 transition-colors"
-        >
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-4">
+        <Link href="/activity" aria-label="Back to activity" className="icon-btn">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="size-4">
             <path d="M15 18l-6-6 6-6" />
           </svg>
         </Link>
-        <h1 className="flex-1 text-lg font-semibold truncate">
-          {activity.name ?? (isWorkout ? "Workout" : isRun ? "Run" : "Activity")}
-        </h1>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-xl font-bold tracking-tight">
+            {activity.name ?? (isWorkout ? "Workout" : isRun ? "Run" : "Activity")}
+          </h1>
+          <div className="text-[0.8125rem] text-muted" suppressHydrationWarning>
+            {formatZonedDate(activity.start_time, timeZone, {
+              weekday: "long",
+              year: "numeric",
+              month: "long",
+              day: "numeric",
+            })}
+          </div>
+        </div>
         {isRun && activity.strava_activity_id && (
           <RefreshStravaButton stravaActivityId={activity.strava_activity_id} />
         )}
         <DeleteActivityButton activityId={activity.id} />
       </div>
 
-      <div className="text-sm text-muted" suppressHydrationWarning>
-        {formatZonedDate(activity.start_time, timeZone, {
-          weekday: "long",
-          year: "numeric",
-          month: "long",
-          day: "numeric",
-        })}
-      </div>
-
       {activity.description && (
-        <p className="text-sm text-white/70 leading-relaxed whitespace-pre-line -mt-2">{activity.description}</p>
+        <p className="text-sm text-soft selectable leading-relaxed whitespace-pre-line">{activity.description}</p>
       )}
 
       {/* ── RUN DETAIL ─────────────────────────────────────────────────── */}
@@ -365,15 +362,15 @@ export default async function ActivityDetailPage({
         <div
           className={
             hasRunPrimaryContent
-              ? "mobile-landscape-stack grid gap-5 xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start"
-              : "grid gap-5"
+              ? "mobile-landscape-stack grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start"
+              : "grid gap-4"
           }
         >
           {hasRunPrimaryContent && (
-            <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-5">
+            <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-4">
               {/* Route map */}
               {activity.summary_polyline && (
-                <div className="order-1 card h-56 overflow-hidden rounded-2xl xl:order-none xl:h-[22rem]">
+                <div className="order-1 card h-56 overflow-hidden xl:order-none xl:h-[22rem]">
                   <RouteMapExpandable polyline={activity.summary_polyline} />
                 </div>
               )}
@@ -381,7 +378,7 @@ export default async function ActivityDetailPage({
               {/* Time-series charts — only for Strava runs */}
               {activity.strava_activity_id && (
                 <div className="order-4 xl:order-none">
-                  <div className="text-xs text-muted uppercase tracking-wider mb-3">Charts</div>
+                  <h2 className="section-title mb-2 px-1">Charts</h2>
                   <div className="card p-4">
                     <Suspense fallback={<div className="text-sm text-muted py-4 text-center">Loading charts…</div>}>
                       <RunStreams stravaActivityId={activity.strava_activity_id} units={units} markers={chartMarkers} />
@@ -392,7 +389,7 @@ export default async function ActivityDetailPage({
             </div>
           )}
 
-          <div className={hasRunPrimaryContent ? "contents xl:flex xl:min-w-0 xl:flex-col xl:gap-5" : "contents"}>
+          <div className={hasRunPrimaryContent ? "contents xl:flex xl:min-w-0 xl:flex-col xl:gap-4" : "contents"}>
             {aiSummaryEligible && (
               <div className="order-1 xl:order-none">
                 <AiSummaryCard
@@ -405,37 +402,37 @@ export default async function ActivityDetailPage({
             )}
 
             {/* Summary stats grid */}
-            <div className="order-2 grid grid-cols-2 gap-2 min-[380px]:grid-cols-3 sm:grid-cols-4 xl:order-none xl:grid-cols-2">
-              <StatCard label="Distance" value={distanceKm ? formatDistance(distanceKm, units) : "—"} unit={distanceUnit(units)} />
-              <StatCard label="Duration" value={formatDuration(activity.duration)} />
+            <div className="card order-2 grid grid-cols-3 gap-x-4 gap-y-5 p-5 sm:grid-cols-4 xl:order-none xl:grid-cols-3">
+              <Stat label="Distance" value={distanceKm ? formatDistance(distanceKm, units) : "—"} unit={distanceUnit(units)} />
+              <Stat label="Duration" value={formatDuration(activity.duration)} />
               {runLoad != null && runLoad > 0 && (
-                <StatCard label="Run Load" value={formatLoad(runLoad)} />
+                <Stat label="Load" value={formatLoad(runLoad)} />
               )}
-              <StatCard label="Avg Pace" value={formatPace(activity.avg_pace, units)} />
-              <StatCard label="Avg HR" value={activity.avg_heartrate ? `${Math.round(activity.avg_heartrate)}` : "—"} unit={activity.avg_heartrate ? "bpm" : undefined} />
+              <Stat label="Avg pace" value={formatPace(activity.avg_pace, units)} />
+              <Stat label="Avg HR" value={activity.avg_heartrate ? `${Math.round(activity.avg_heartrate)}` : "—"} unit={activity.avg_heartrate ? "bpm" : undefined} />
               {activity.max_heartrate != null && (
-                <StatCard label="Max HR" value={`${Math.round(activity.max_heartrate)}`} unit="bpm" />
+                <Stat label="Max HR" value={`${Math.round(activity.max_heartrate)}`} unit="bpm" />
               )}
               {activity.elevation_gain != null && (
-                <StatCard label="Elevation" value={`+${Math.round(activity.elevation_gain)}`} unit="m" />
+                <Stat label="Elevation" value={`+${Math.round(activity.elevation_gain)}`} unit="m" />
               )}
               {activity.calories != null && (
-                <StatCard label="Calories" value={`${activity.calories}`} unit="kcal" />
+                <Stat label="Calories" value={`${activity.calories}`} unit="kcal" />
               )}
               {activity.avg_cadence != null && (
-                <StatCard label="Cadence" value={`${Math.round(activity.avg_cadence * 2)}`} unit="spm" />
+                <Stat label="Cadence" value={`${Math.round(activity.avg_cadence * 2)}`} unit="spm" />
               )}
               {activity.avg_watts != null && (
-                <StatCard label="Power" value={`${Math.round(activity.avg_watts)}`} unit="W" />
+                <Stat label="Power" value={`${Math.round(activity.avg_watts)}`} unit="W" />
               )}
               {medalCount > 0 && (
-                <StatCard label="Medals" value={`${medalCount}`} />
+                <Stat label="Medals" value={`${medalCount}`} />
               )}
               {stoppedTime != null && stoppedTime > 30 && (
-                <StatCard label="Stopped" value={formatDuration(stoppedTime)} />
+                <Stat label="Stopped" value={formatDuration(stoppedTime)} />
               )}
               {activity.average_temp != null && (
-                <StatCard label="Temp" value={`${Math.round(activity.average_temp)}°C`} />
+                <Stat label="Temp" value={`${Math.round(activity.average_temp)}°C`} />
               )}
             </div>
 
@@ -472,8 +469,8 @@ export default async function ActivityDetailPage({
 
       {/* ── WORKOUT DETAIL ─────────────────────────────────────────────── */}
       {isWorkout && (
-        <div className="mobile-landscape-stack grid gap-5 xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start">
-          <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-5">
+        <div className="mobile-landscape-stack grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start">
+          <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-4">
             <div className="order-3 xl:order-none">
               <WorkoutSetsEditor activityId={activity.id} initialSets={editableWorkoutSets} units={units} />
             </div>
@@ -492,7 +489,7 @@ export default async function ActivityDetailPage({
 
             {activity.strava_activity_id && (
               <div className="order-5 xl:order-none">
-                <div className="text-xs text-muted uppercase tracking-wider mb-3">Heart Rate</div>
+                <h2 className="section-title mb-2 px-1">Heart rate</h2>
                 <div className="card p-4">
                   <RunStreams stravaActivityId={activity.strava_activity_id} units={units} markers={chartMarkers} />
                 </div>
@@ -500,7 +497,7 @@ export default async function ActivityDetailPage({
             )}
           </div>
 
-          <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-5">
+          <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-4">
             {aiSummaryEligible && (
               <div className="order-first xl:order-none">
                 <AiSummaryCard
@@ -512,27 +509,27 @@ export default async function ActivityDetailPage({
               </div>
             )}
 
-            <div className="order-1 grid grid-cols-2 gap-2 min-[380px]:grid-cols-3 sm:grid-cols-4 xl:order-none xl:grid-cols-2">
-              <StatCard label="Duration" value={formatDuration(activity.duration)} />
-              <StatCard label="Exercises" value={`${exerciseGroups.size}`} />
-              <StatCard label="Sets" value={`${sets.length}`} />
+            <div className="card order-1 grid grid-cols-3 gap-x-4 gap-y-5 p-5 sm:grid-cols-4 xl:order-none xl:grid-cols-3">
+              <Stat label="Duration" value={formatDuration(activity.duration)} />
+              <Stat label="Exercises" value={`${exerciseGroups.size}`} />
+              <Stat label="Sets" value={`${sets.length}`} />
               {activity.avg_heartrate != null && (
-                <StatCard label="Avg HR" value={`${Math.round(activity.avg_heartrate)}`} unit="bpm" />
+                <Stat label="Avg HR" value={`${Math.round(activity.avg_heartrate)}`} unit="bpm" />
               )}
               {activity.max_heartrate != null && (
-                <StatCard label="Max HR" value={`${Math.round(activity.max_heartrate)}`} unit="bpm" />
+                <Stat label="Max HR" value={`${Math.round(activity.max_heartrate)}`} unit="bpm" />
               )}
               {activity.calories != null && (
-                <StatCard label="Calories" value={`${activity.calories}`} unit="kcal" />
+                <Stat label="Calories" value={`${activity.calories}`} unit="kcal" />
               )}
               {activity.suffer_score != null && (
-                <StatCard label="Suffer" value={`${activity.suffer_score}`} />
+                <Stat label="Suffer score" value={`${activity.suffer_score}`} />
               )}
             </div>
 
             <div className="order-2 xl:order-none">
-              <h2 className="text-sm font-medium text-muted mb-3 uppercase tracking-wide">Muscle Coverage</h2>
-              <div className="card p-4">
+              <div className="card p-5">
+                <h2 className="section-title mb-4">Muscles</h2>
                 <div className="flex flex-wrap justify-center gap-4 sm:gap-6 xl:gap-4">
                   <MuscleHeatmap coverage={coverage} details={muscleDetails} tooltipContext="in this workout" size="full" />
                   <MuscleHeatmap coverage={coverage} details={muscleDetails} tooltipContext="in this workout" size="full" showBack />
@@ -590,13 +587,13 @@ function WorkoutComparison({
     if (p === null) return <span className="text-xs text-muted">new</span>;
     const diff = c - p;
     const pct = p > 0 ? (diff / p) * 100 : 0;
-    const color = diff > 0 ? "text-green-400" : diff < 0 ? "text-red-400" : "text-muted";
+    const color = diff > 0 ? "text-good" : diff < 0 ? "text-bad" : "text-muted";
     const displayDiff = diff >= 0
       ? `+${formatWeight(diff, units)}`
       : `−${formatWeight(Math.abs(diff), units)}`;
     const displayPct = `${pct >= 0 ? "+" : ""}${pct.toFixed(0)}%`;
     return (
-      <span className={`text-xs font-medium ${color}`}>
+      <span className={`text-[0.8125rem] font-medium tabular-nums ${color}`}>
         {displayDiff} <span className="font-normal opacity-70">({displayPct})</span>
       </span>
     );
@@ -607,10 +604,10 @@ function WorkoutComparison({
   return (
     <div>
       <div className="flex items-center justify-between gap-3 mb-2">
-        <div className="text-xs text-muted uppercase tracking-wider">vs {prevLabel}</div>
+        <h2 className="section-title px-1">Compared with {prevLabel}</h2>
       </div>
       <div className="card overflow-hidden">
-        <div className="hidden sm:grid grid-cols-[minmax(0,1fr)_7rem_7rem_7rem] px-3 py-2 text-[10px] text-muted uppercase tracking-wider border-b border-border">
+        <div className="hidden sm:grid grid-cols-[minmax(0,1fr)_7rem_7rem_7rem] px-4 py-2.5 text-xs text-muted border-b border-line">
           <span>Exercise</span>
           <span className="text-right">Volume ({unit})</span>
           <span className="text-right">Sets</span>
@@ -619,50 +616,30 @@ function WorkoutComparison({
         {rows.map(({ exId, name, curr: c, prev: p }) => (
           <div
             key={exId}
-            className="grid gap-1 px-3 py-3 border-b border-border/50 last:border-0 sm:grid-cols-[minmax(0,1fr)_7rem_7rem_7rem] sm:items-center sm:gap-3"
+            className="grid gap-1 px-4 py-3 border-b border-line last:border-0 sm:grid-cols-[minmax(0,1fr)_7rem_7rem_7rem] sm:items-center sm:gap-3"
           >
             <div className="text-sm font-medium truncate">{name}</div>
             <div className="flex items-center justify-between sm:block sm:text-right gap-3">
-              <span className="text-[10px] text-muted uppercase tracking-wider sm:hidden">Volume</span>
+              <span className="text-xs text-muted sm:hidden">Volume</span>
               <Delta curr={c.volume} prev={p?.volume ?? null}  />
             </div>
             <div className="flex items-center justify-between sm:block sm:text-right gap-3">
-              <span className="text-[10px] text-muted uppercase tracking-wider sm:hidden">Sets</span>
+              <span className="text-xs text-muted sm:hidden">Sets</span>
               {p === null ? (
                 <span className="text-xs text-muted">new</span>
               ) : (
-                <span className={`text-xs font-medium ${c.sets > p.sets ? "text-green-400" : c.sets < p.sets ? "text-red-400" : "text-muted"}`}>
+                <span className={`text-xs font-medium ${c.sets > p.sets ? "text-good" : c.sets < p.sets ? "text-bad" : "text-muted"}`}>
                   {c.sets > p.sets ? `+${c.sets - p.sets}` : c.sets < p.sets ? `−${p.sets - c.sets}` : "—"}
                 </span>
               )}
             </div>
             <div className="flex items-center justify-between sm:block sm:text-right gap-3">
-              <span className="text-[10px] text-muted uppercase tracking-wider sm:hidden">Best e1RM</span>
+              <span className="text-xs text-muted sm:hidden">Best e1RM</span>
               <Delta curr={c.bestE1rm} prev={p?.bestE1rm ?? null}  />
             </div>
           </div>
         ))}
       </div>
-    </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  unit,
-}: {
-  label: string;
-  value: string;
-  unit?: string;
-}) {
-  return (
-    <div className="card p-3 text-center min-w-0">
-      <div className="break-words text-base font-semibold tracking-normal sm:text-lg">
-        {value}
-        {unit && <span className="text-xs font-normal text-muted ml-1">{unit}</span>}
-      </div>
-      <div className="text-xs text-muted mt-0.5">{label}</div>
     </div>
   );
 }

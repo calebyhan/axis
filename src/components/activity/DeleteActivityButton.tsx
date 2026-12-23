@@ -25,7 +25,7 @@ export function DeleteActivityButton({ activityId }: { activityId: string }) {
           <button
             type="button"
             onClick={() => setConfirming(false)}
-            className="rounded-full px-3 py-1.5 text-xs text-white/65 hover:text-white transition-colors"
+            className="rounded-full px-3 py-1.5 text-xs text-muted hover:text-white transition-colors"
           >
             Cancel
           </button>
@@ -33,12 +33,12 @@ export function DeleteActivityButton({ activityId }: { activityId: string }) {
             type="button"
             onClick={handleDelete}
             disabled={pending}
-            className="px-3 py-1.5 rounded-full bg-red-500/15 border border-red-500/30 text-red-400 text-xs font-medium hover:bg-red-500/25 transition-colors disabled:opacity-50"
+            className="btn btn-danger btn-sm"
           >
             {pending ? "Deleting…" : "Delete"}
           </button>
         </div>
-        {error && <p className="text-[11px] text-red-400">{error}</p>}
+        {error && <p className="text-xs text-bad">{error}</p>}
       </div>
     );
   }
@@ -48,7 +48,7 @@ export function DeleteActivityButton({ activityId }: { activityId: string }) {
       type="button"
       aria-label="Delete activity"
       onClick={() => setConfirming(true)}
-      className="shrink-0 size-9 flex items-center justify-center rounded-full border border-white/10 text-white/60 hover:text-red-400 hover:border-red-400/30 transition-colors"
+      className="icon-btn hover:!text-bad shrink-0"
     >
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} className="size-4">
         <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />

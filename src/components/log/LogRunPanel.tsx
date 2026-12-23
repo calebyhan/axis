@@ -49,12 +49,11 @@ function ActivityRow({
 }) {
   const distKm = activity.distance / 1000;
   return (
-    <div className="card p-3 flex items-center justify-between gap-3">
+    <div className="card flex items-center p-4 justify-between gap-3">
       <div className="min-w-0">
-        <div className="text-sm font-medium truncate">{activity.name}</div>
+        <div className="truncate text-[0.9375rem] font-medium">{activity.name}</div>
         <div className="text-xs text-muted mt-0.5">
-          {formatRelativeDate(activity.start_date)} ·{" "}
-          {formatDistance(distKm, units)} {distanceUnit(units)} ·{" "}
+          {formatRelativeDate(activity.start_date)}, {formatDistance(distKm, units)} {distanceUnit(units)},{" "}
           {formatDuration(activity.moving_time)}
         </div>
       </div>
@@ -62,13 +61,9 @@ function ActivityRow({
         type="button"
         onClick={() => onImport(activity.id)}
         disabled={importing || imported}
-        className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-          imported
-            ? "bg-green-900/30 text-green-400 border border-green-400/20"
-            : "bg-accent/10 text-[var(--accent)] border border-accent/20 hover:bg-accent/20 disabled:opacity-50"
-        }`}
+        className={imported ? "shrink-0 px-3 text-[0.8125rem] font-medium text-good" : "btn btn-sm shrink-0"}
       >
-        {importing ? "Importing…" : imported ? "Imported ✓" : "Import"}
+        {importing ? "Importing…" : imported ? "Imported" : "Import"}
       </button>
     </div>
   );
@@ -134,8 +129,8 @@ export function LogRunPanel({ onSave }: { onSave: () => void }) {
     <div className="flex flex-col gap-4">
       {recentActivities.length > 0 && (
         <div>
-          <div className="text-xs text-muted uppercase tracking-wider mb-2">
-            Recent Strava Activity
+          <div className="text-xs text-muted mb-2">
+            Recent on Strava
           </div>
           <div className="flex flex-col gap-2">
             {recentActivities.map((a) => (
@@ -210,9 +205,9 @@ export function LogRunPanel({ onSave }: { onSave: () => void }) {
             onClick={() => setPanels((p) => ({ ...p, showManual: !p.showManual }))}
             className="w-full flex items-center gap-3 text-xs text-muted py-1"
           >
-            <div className="flex-1 h-px bg-border" />
-            <span>Log manually {showManual ? "▲" : "▼"}</span>
-            <div className="flex-1 h-px bg-border" />
+            <div className="flex-1 h-px bg-fill" />
+            <span>{showManual ? "Hide manual entry" : "Enter by hand"}</span>
+            <div className="flex-1 h-px bg-fill" />
           </button>
           {showManual && (
             <div className="mt-4">

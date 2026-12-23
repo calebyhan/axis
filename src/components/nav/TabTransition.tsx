@@ -2,8 +2,9 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { NAV_TABS } from "./tabs";
 
-const TAB_ORDER = ["/dashboard", "/activity", "/log", "/stats", "/settings"];
+const TAB_ORDER = NAV_TABS.map((tab) => tab.href);
 
 // Module-level: persists across renders within the same browser session
 let prevTabIndex = -1;

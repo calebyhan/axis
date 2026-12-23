@@ -1,7 +1,7 @@
 import { MuscleLookupClient } from "@/components/log/MuscleLookupClient";
 
 export const metadata = {
-  title: "Muscle Lookup - Axis",
+  title: "Muscle lookup — Axis",
   description: "Look up exercise muscle targets and workout history.",
 };
 

@@ -33,21 +33,18 @@ function LoginForm() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-background px-4">
       <div className="w-full max-w-sm">
-        <div className="mb-8 text-center">
-          <div className="page-kicker">Axis</div>
-          <h1 className="text-[2.4rem] font-semibold tracking-normal">Personal athletic dashboard</h1>
-          <p className="text-muted text-sm mt-3">for training, recovery, and long-term progress.</p>
-        </div>
+        <h1 className="text-5xl font-bold tracking-tight">Axis</h1>
+        <p className="mt-3 text-lg leading-snug text-muted">Your runs, lifts and body weight, against the plan you set.</p>
 
-        <div className="card p-6 flex flex-col gap-4">
+        <div className="mt-10 flex flex-col gap-4">
           {visibleError && (
-            <p className="text-red-400 text-xs">{visibleError}</p>
+            <p className="text-sm text-bad">{visibleError}</p>
           )}
           <button
             type="button"
             onClick={handleGoogleLogin}
             disabled={loading}
-            className="glass-button glass-button-primary w-full text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-50"
+            className="btn w-full !bg-white !text-black"
           >
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
               <path d="M17.64 9.205c0-.639-.057-1.252-.164-1.841H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615Z" fill="#4285F4"/>

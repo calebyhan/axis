@@ -52,37 +52,22 @@ function Pill({
   const isSkip = slot.isOverridden && slot.effective === null;
   const label = isSkip ? "Skip" : (slot.effective?.name ?? slot.planned.name);
 
-  let cls =
-    "inline-flex min-h-8 min-w-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors cursor-pointer";
-  let style: React.CSSProperties | undefined;
+  const base =
+    "inline-flex min-h-8 min-w-0 items-center gap-1.5 rounded-full px-3 text-[0.8125rem] font-medium transition-colors";
+  const isRest = tone === "rest" && !slot.isOverridden;
+  const cls = isRest
+    ? `${base} text-faint hover:text-white`
+    : state === "done"
+      ? `${base} bg-accent-fill text-accent`
+      : state === "override-done"
+        ? `${base} bg-warn-fill text-warn`
+        : `${base} bg-fill ${state === "override-pending" ? "text-warn" : "text-soft"} hover:bg-fill-strong`;
 
-  if (state === "done") {
-    if (tone === "rest") {
-      cls += " text-sky-300";
-      style = {
-        borderColor: "rgba(125, 211, 252, 0.55)",
-        backgroundColor: "rgba(14, 165, 233, 0.18)",
-      };
-    } else {
-      style = {
-        borderColor: "rgba(var(--accent-rgb), 0.55)",
-        backgroundColor: "rgba(var(--accent-rgb), 0.18)",
-        color: "var(--accent)",
-      };
-    }
-  } else if (state === "override-done") {
-    cls += " border-orange-500/55 bg-orange-500/[0.18] text-orange-300";
-  } else if (state === "override-pending") {
-    cls += " border-white/25 bg-white/[0.06] text-white/60";
-  } else {
-    cls += " border-white/10 bg-white/[0.03] text-[rgba(255,255,255,0.4)]";
-  }
-
-  const showCheck = state === "done" || (state === "override-done" && !isSkip);
+  const showCheck = (state === "done" && !isRest) || (state === "override-done" && !isSkip);
   const showSkipIcon = isSkip && state === "override-done";
 
   return (
-    <button type="button" onClick={onClick} className={cls} style={style} aria-label={`Change ${slot.kind} plan: ${label}`}>
+    <button type="button" onClick={onClick} className={cls} aria-label={`Change ${slot.kind} plan: ${label}`}>
       {showCheck && (
         <svg aria-hidden="true" viewBox="0 0 10 8" fill="none" className="w-2.5 h-2 shrink-0">
           <path
@@ -127,24 +112,24 @@ function OverrideModal({ slot, dayName, dayTypes, isPending, error, onClose, onS
   const isSkipSelected = slot.isOverridden && slot.effective === null;
 
   return (
-    <dialog open aria-labelledby="schedule-override-title" className="fixed inset-0 z-50 m-0 p-0 border-0 max-w-none max-h-none w-full h-full flex items-end lg:items-center justify-center bg-black/60">
+    <dialog open aria-labelledby="schedule-override-title" className="fixed inset-0 z-50 m-0 p-0 border-0 max-w-none max-h-none w-full h-full flex items-end lg:items-center justify-center bg-black/70">
       <div className="absolute inset-0" aria-hidden="true" onClick={onClose} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }} />
       <div
-        className="relative z-10 w-full lg:max-w-sm rounded-t-2xl lg:rounded-2xl bg-[#141414] border border-white/10 p-5 lg:pb-5"
+        className="relative z-10 w-full lg:max-w-sm rounded-t-3xl lg:rounded-3xl bg-raised p-5 lg:pb-5"
         style={{ paddingBottom: "max(2rem, calc(env(safe-area-inset-bottom, 0px) + 1rem))" }}
       >
         <div className="flex items-center justify-between mb-4">
           <div>
-            <p className="text-[11px] uppercase tracking-[0.2em] text-white/40">{dayName}</p>
-            <p id="schedule-override-title" className="text-sm font-medium text-white mt-0.5">
-              Override {slot.kind === "workout" ? "workout" : "cardio"}
+            <p className="text-sm text-muted">{dayName}</p>
+            <p id="schedule-override-title" className="section-title">
+              Change {slot.kind === "workout" ? "workout" : "cardio"}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close schedule override"
-            className="flex size-10 items-center justify-center rounded-full bg-white/5 text-white/65 hover:text-white transition-colors"
+            className="icon-btn"
           >
             <svg aria-hidden="true" viewBox="0 0 10 10" fill="none" className="size-3">
               <path d="M1 9L9 1M1 1l8 8" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" />
@@ -165,13 +150,13 @@ function OverrideModal({ slot, dayName, dayTypes, isPending, error, onClose, onS
                 onClick={() => onSelect(dt.id)}
                 className={`w-full text-left px-3.5 py-2.5 rounded-lg text-sm transition-colors flex items-center justify-between ${
                   isSelected
-                    ? "bg-white/10 text-white font-medium"
-                    : "text-white/60 hover:bg-white/5 hover:text-white/80"
+                    ? "bg-fill-strong text-white font-medium"
+                    : "text-muted hover:bg-fill hover:text-soft"
                 }`}
               >
                 <span>{dt.name}</span>
                 {isPlanned && !slot.isOverridden && (
-                  <span className="text-xs text-white/25">planned</span>
+                  <span className="text-xs text-faint">planned</span>
                 )}
               </button>
             );
@@ -184,8 +169,8 @@ function OverrideModal({ slot, dayName, dayTypes, isPending, error, onClose, onS
             onClick={() => onSelect(null)}
             className={`w-full text-left px-3.5 py-2.5 rounded-lg text-sm transition-colors ${
               isSkipSelected
-                ? "bg-white/10 text-white/60 font-medium"
-                : "text-white/35 hover:bg-white/5 hover:text-white/55"
+                ? "bg-fill-strong text-muted font-medium"
+                : "text-faint hover:bg-fill hover:text-muted"
             }`}
           >
             Skip this day
@@ -193,18 +178,18 @@ function OverrideModal({ slot, dayName, dayTypes, isPending, error, onClose, onS
         </div>
 
         {slot.isOverridden && (
-          <div className="mt-3 pt-3 border-t border-white/5">
+          <div className="mt-3 pt-3 border-t border-line">
             <button
               type="button"
               disabled={isPending}
               onClick={onReset}
-              className="w-full text-center text-xs text-white/30 hover:text-white/50 transition-colors py-1"
+              className="w-full text-center text-xs text-faint hover:text-muted transition-colors py-1"
             >
               Reset to planned ({slot.planned.name})
             </button>
           </div>
         )}
-        {error && <p className="mt-3 text-xs text-red-400">{error}</p>}
+        {error && <p className="mt-3 text-xs text-bad">{error}</p>}
       </div>
     </dialog>
   );
@@ -218,9 +203,9 @@ export function WeekChecklist({ items, dayTypes, todayKey }: Props) {
 
   if (items.length === 0) {
     return (
-      <div className="card p-4 flex flex-col gap-3">
+      <div className="card flex flex-col gap-3 p-5">
         <div>
-          <span className="text-[11px] uppercase tracking-[0.24em] text-white/45">Planned sessions</span>
+          <h2 className="section-title">Planned sessions</h2>
           <p className="mt-2 text-sm text-muted">No schedule set.</p>
         </div>
         <Link href="/settings" className="text-sm text-accent hover:opacity-80">
@@ -297,16 +282,16 @@ export function WeekChecklist({ items, dayTypes, todayKey }: Props) {
 
   return (
     <>
-      <div className="card divide-y divide-white/5">
-        <div className="px-4 py-2.5">
-          <span className="text-[11px] uppercase tracking-[0.24em] text-white/45">Planned sessions</span>
+      <section className="card pb-2">
+        <div className="px-5 pb-2 pt-5">
+          <h2 className="section-title">Planned sessions</h2>
         </div>
         {ordered.map((day) => {
           const dayPassed = day.date <= todayKey;
           const isToday = day.date === todayKey;
           return (
-            <div key={day.dayOfWeek} className="flex items-center gap-2.5 px-4 py-2">
-              <span className={`text-xs w-8 shrink-0 ${isToday ? "text-[#F6D365] font-medium" : "text-white/38"}`}>
+            <div key={day.dayOfWeek} className={`flex items-center gap-3 px-5 py-1 ${isToday ? "bg-fill" : ""}`}>
+              <span className={`w-10 shrink-0 text-sm ${isToday ? "font-semibold text-white" : "text-muted"}`}>
                 {DAY_NAMES[day.dayOfWeek]}
               </span>
               <div className="flex flex-wrap gap-1.5">
@@ -328,7 +313,7 @@ export function WeekChecklist({ items, dayTypes, todayKey }: Props) {
             </div>
           );
         })}
-      </div>
+      </section>
 
       {modalSlot && (
         <OverrideModal

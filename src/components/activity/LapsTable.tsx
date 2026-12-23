@@ -26,10 +26,10 @@ export function LapsTable({ laps, units }: { laps: Lap[]; units: Units }) {
 
   return (
     <div>
-      <div className="text-xs text-muted uppercase tracking-wider mb-2">Laps</div>
+      <h2 className="section-title mb-2 px-1">Laps</h2>
       <div className="card overflow-x-auto">
         <div className="min-w-[20rem]">
-          <div className={`grid ${gridClass} text-[10px] text-muted uppercase tracking-wider px-3 py-2 border-b border-border`}>
+          <div className={`grid ${gridClass} px-4 pb-2 pt-3 text-xs text-muted border-b border-line`}>
             <span>Lap</span>
             <span>Pace</span>
             {hasHR && <span>Avg HR</span>}
@@ -46,12 +46,12 @@ export function LapsTable({ laps, units }: { laps: Lap[]; units: Units }) {
             return (
               <div
                 key={lap.lap_index}
-                className={`grid ${gridClass} text-sm px-3 py-2.5 border-b border-border/50 last:border-0 items-center`}
+                className={`grid ${gridClass} px-4 py-2.5 text-sm tabular-nums border-b border-line last:border-0 items-center`}
               >
                 <div>
                   <span className="text-muted font-medium">{label}</span>
-                  <div className="text-[11px] text-white/40">
-                    {distFormatted} {unit} · {formatDuration(lap.moving_time)}
+                  <div className="text-xs text-faint">
+                    {distFormatted} {unit}, {formatDuration(lap.moving_time)}
                   </div>
                 </div>
                 <span className="font-medium">
@@ -61,7 +61,7 @@ export function LapsTable({ laps, units }: { laps: Lap[]; units: Units }) {
                   <span>{lap.average_heartrate ? `${Math.round(lap.average_heartrate)}` : "—"}</span>
                 )}
                 {hasElev && (
-                  <span className={lap.total_elevation_gain != null && lap.total_elevation_gain < 0 ? "text-green-400" : "text-white/60"}>
+                  <span className={lap.total_elevation_gain != null && lap.total_elevation_gain < 0 ? "text-good" : "text-muted"}>
                     {lap.total_elevation_gain != null ? `+${Math.round(lap.total_elevation_gain)}m` : "—"}
                   </span>
                 )}

@@ -39,19 +39,14 @@ export function WeeklyMuscleCoverage({ coverage, details, totalSets, strengthBal
   const actualSetCount = totalSets ?? activeMuscles.reduce((sum, [, count]) => sum + count, 0);
 
   return (
-    <div className="card p-5 sm:p-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <div className="text-[11px] uppercase tracking-[0.24em] text-white/45">Muscle Map</div>
-          <div className="mt-2 text-sm text-white/60">
-            {actualSetCount > 0 ? `${activeMuscles.length} groups hit this week` : "No strength sets logged yet"}
-          </div>
+    <section className="card p-5" aria-labelledby="muscle-map-title">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 id="muscle-map-title" className="section-title">Muscles</h2>
+        <div className="text-sm text-muted">
+          {actualSetCount > 0
+            ? `${actualSetCount} set${actualSetCount === 1 ? "" : "s"}, ${activeMuscles.length} group${activeMuscles.length === 1 ? "" : "s"}`
+            : "No strength sets yet"}
         </div>
-        {actualSetCount > 0 && (
-          <div className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-accent">
-            {actualSetCount} set{actualSetCount === 1 ? "" : "s"}
-          </div>
-        )}
       </div>
 
       <div className="mt-5 flex items-center justify-center gap-6">
@@ -60,32 +55,32 @@ export function WeeklyMuscleCoverage({ coverage, details, totalSets, strengthBal
       </div>
 
       {activeMuscles.length > 0 && (
-        <div className="mt-5 flex flex-wrap gap-2">
+        <div className="mt-5 flex flex-wrap gap-1.5">
           {activeMuscles.slice(0, 8).map(([muscle, count]) => (
             <span
               key={muscle}
-              className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs text-white/70"
+              className="rounded-full bg-fill px-2.5 py-1 text-xs text-muted"
             >
-              {MUSCLE_LABELS[muscle]} {count}
+              {MUSCLE_LABELS[muscle]} <span className="font-medium text-white">{count}</span>
             </span>
           ))}
         </div>
       )}
 
       {strengthBalance && strengthBalance.score !== null && (
-        <div className="mt-5 border-t border-border pt-4">
+        <div className="mt-5 border-t border-line pt-4">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <div className="text-[11px] uppercase tracking-[0.2em] text-white/45">Balance Score</div>
-              <div className="mt-1 text-xs text-muted">{strengthBalance.label}</div>
+              <h3 className="text-sm font-medium">Balance score</h3>
+              <div className="mt-0.5 text-sm text-muted">{strengthBalance.label}</div>
             </div>
-            <div className="text-xl font-semibold text-accent">{strengthBalance.score}</div>
+            <div className="figure text-[2rem]">{strengthBalance.score}</div>
           </div>
           {strengthBalance.nudges[0] && (
-            <p className="mt-3 text-xs leading-5 text-white/65">{strengthBalance.nudges[0].message}</p>
+            <p className="mt-2 text-sm leading-relaxed text-muted">{strengthBalance.nudges[0].message}</p>
           )}
         </div>
       )}
-    </div>
+    </section>
   );
 }

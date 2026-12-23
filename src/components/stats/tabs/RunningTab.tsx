@@ -13,21 +13,14 @@ import {
   ResponsiveContainer,
   CartesianGrid,
 } from "recharts";
-import { CHART_LINE_TOOLTIP_PROPS, CHART_TOOLTIP_PROPS } from "@/components/stats/chartTheme";
+import { CHART_LINE_TOOLTIP_PROPS, CHART_TOOLTIP_PROPS, CHART_GRID_PROPS, CHART_TICK, formatChartDate } from "@/components/stats/chartTheme";
 import RunningPredictions from "./RunningPredictions";
 import { Select } from "@/components/ui/Select";
 import { distanceUnit, formatDistance, formatPace } from "@/lib/units";
+import { Stat } from "@/components/ui/Stat";
 import type { PredictionData } from "@/components/stats/StatsClient";
 import type { Units } from "@/types";
 
-function StatCard({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="card min-w-0 p-3 flex flex-col gap-1">
-      <span className="text-xs text-muted">{label}</span>
-      <span className="break-words text-base font-semibold leading-tight">{value}</span>
-    </div>
-  );
-}
 
 interface Props {
   runChartData: { date: string; dist: number }[];
@@ -111,23 +104,24 @@ export default function RunningTab({
   }, [personalRecords, activePrFilter]);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <RunningPredictions predictionData={predictionData} units={units} />
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <StatCard
-          label={`Distance (${distanceUnit(units)})`}
+      <div className="card grid gap-x-4 gap-y-5 p-5 grid-cols-2 sm:grid-cols-4">
+        <Stat
+          label="Distance"
+          unit={distanceUnit(units)}
           value={runCount === 0 ? "—" : formatDistance(totalDistanceKm, units)}
         />
-        <StatCard label="Runs" value={String(runCount)} />
-        <StatCard label="Best Pace" value={bestPace ? formatPace(bestPace, units) : "—"} />
-        <StatCard label="Avg HR" value={avgHR ? `${avgHR} bpm` : "—"} />
+        <Stat label="Runs" value={String(runCount)} />
+        <Stat label="Best pace" value={bestPace ? formatPace(bestPace, units) : "—"} />
+        <Stat label="Avg HR" value={avgHR ?? "—"} unit={avgHR ? "bpm" : undefined} />
       </div>
 
-      <div className="card p-4">
+      <div className="card p-5">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h3 className="text-sm font-medium">Personal Records</h3>
+            <h3 className="section-title">Personal records</h3>
             <p className="mt-1 text-xs text-muted">
               {personalRecords.length > 0
                 ? `${personalRecords.length} PR${personalRecords.length === 1 ? "" : "s"}`
@@ -148,29 +142,29 @@ export default function RunningTab({
           )}
         </div>
         {filteredPersonalRecords.length > 0 && (
-          <div className="divide-y divide-border">
+          <div className="divide-y divide-line">
             {filteredPersonalRecords.map((record) => {
               const pace = record.distance > 0 ? record.elapsedTime / (record.distance / 1000) : null;
               return (
                 <Link
                   key={`${record.activityId}-${record.effortName}`}
                   href={`/activity/${record.activityId}`}
-                  className="-mx-2 grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-lg px-2 py-3 transition-colors hover:bg-white/[0.04] first:pt-2 last:pb-3"
+                  className="-mx-2 grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-lg px-2 py-3 transition-colors hover:bg-fill first:pt-2 last:pb-3"
                   aria-label={`View ${record.effortName} PR activity`}
                 >
                   <div className="min-w-0">
                     <div className="flex min-w-0 items-center gap-2">
-                      <span className="rounded-full border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-amber-300">
+                      <span className="rounded-full bg-warn-fill px-2 py-0.5 text-xs font-medium text-warn">
                         PR
                       </span>
-                      <span className="truncate text-sm font-semibold">{record.effortName}</span>
+                      <span className="truncate text-[0.9375rem] font-semibold">{record.effortName}</span>
                     </div>
                     <div className="mt-1 truncate text-xs text-muted">
-                      {record.date}{record.activityName ? ` · ${record.activityName}` : ""}
+                      {formatChartDate(record.date)}{record.activityName ? `, ${record.activityName}` : ""}
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="text-sm font-semibold">{formatElapsedTime(record.elapsedTime)}</div>
+                    <div className="figure text-xl">{formatElapsedTime(record.elapsedTime)}</div>
                     <div className="text-xs text-muted">{pace ? formatPace(pace, units) : "—"}</div>
                   </div>
                 </Link>
@@ -180,23 +174,23 @@ export default function RunningTab({
         )}
       </div>
 
-      <div className="mobile-landscape-stack lg:grid lg:grid-cols-2 lg:gap-5 flex flex-col gap-5">
-      <div className="card p-4">
-        <h3 className="text-sm font-medium mb-4">Distance ({distanceUnit(units)})</h3>
+      <div className="mobile-landscape-stack lg:grid lg:grid-cols-2 lg:gap-4 flex flex-col gap-4">
+      <div className="card p-5">
+        <h3 className="section-title mb-4">Distance ({distanceUnit(units)})</h3>
         {runCount === 0 ? (
           <p className="text-muted text-sm">No runs for this period.</p>
         ) : (
           <div className="h-40">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={runChartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1F1F1F" />
-                <XAxis dataKey="date" tick={{ fill: "#666", fontSize: 10 }} tickLine={false} />
-                <YAxis tick={{ fill: "#666", fontSize: 10 }} tickLine={false} axisLine={false} />
+                <CartesianGrid {...CHART_GRID_PROPS} />
+                <XAxis dataKey="date" tick={CHART_TICK} tickLine={false} tickFormatter={formatChartDate} />
+                <YAxis tick={CHART_TICK} tickLine={false} axisLine={false} />
                 <Tooltip
                   {...CHART_TOOLTIP_PROPS}
                   formatter={(v) => [`${v} ${distanceUnit(units)}`, "Distance"]}
                 />
-                <Bar dataKey="dist" fill="var(--accent, #3B82F6)" radius={[3, 3, 0, 0]} />
+                <Bar maxBarSize={36} dataKey="dist" fill="var(--accent)" radius={[3, 3, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -204,8 +198,8 @@ export default function RunningTab({
       </div>
 
       {pacesWithData.length > 0 && (
-        <div className="card p-4">
-          <h3 className="text-sm font-medium mb-4">Pace Trend</h3>
+        <div className="card p-5">
+          <h3 className="section-title mb-4">Pace</h3>
           <div className="h-40">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
@@ -214,10 +208,10 @@ export default function RunningTab({
                   pace: r.avg_pace,
                 }))}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#1F1F1F" />
-                <XAxis dataKey="date" tick={{ fill: "#666", fontSize: 10 }} tickLine={false} />
+                <CartesianGrid {...CHART_GRID_PROPS} />
+                <XAxis dataKey="date" tick={CHART_TICK} tickLine={false} tickFormatter={formatChartDate} />
                 <YAxis
-                  tick={{ fill: "#666", fontSize: 10 }}
+                  tick={CHART_TICK}
                   tickLine={false}
                   axisLine={false}
                   reversed
@@ -230,7 +224,7 @@ export default function RunningTab({
                 <Line
                   type="monotone"
                   dataKey="pace"
-                  stroke="var(--accent, #3B82F6)"
+                  stroke="var(--accent)"
                   strokeWidth={2}
                   dot={false}
                 />
@@ -241,21 +235,21 @@ export default function RunningTab({
       )}
 
       {sufferChartData.length > 0 && (
-        <div className="card p-4">
-          <h3 className="text-sm font-medium mb-4">Suffer Score</h3>
+        <div className="card p-5">
+          <h3 className="section-title mb-4">Suffer score</h3>
           <div className="h-40">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={sufferChartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1F1F1F" />
-                <XAxis dataKey="date" tick={{ fill: "#666", fontSize: 10 }} tickLine={false} />
+                <CartesianGrid {...CHART_GRID_PROPS} />
+                <XAxis dataKey="date" tick={CHART_TICK} tickLine={false} tickFormatter={formatChartDate} />
                 <YAxis
-                  tick={{ fill: "#666", fontSize: 10 }}
+                  tick={CHART_TICK}
                   tickLine={false}
                   axisLine={false}
                   domain={[0, 200]}
                 />
-                <Tooltip {...CHART_TOOLTIP_PROPS} formatter={(v) => [v, "Suffer Score"]} />
-                <Bar dataKey="suffer" fill="#f97316" radius={[3, 3, 0, 0]} />
+                <Tooltip {...CHART_TOOLTIP_PROPS} formatter={(v) => [v, "Suffer score"]} />
+                <Bar maxBarSize={36} dataKey="suffer" fill="var(--accent)" radius={[3, 3, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -263,15 +257,15 @@ export default function RunningTab({
       )}
 
       {hrChartData.length > 0 && (
-        <div className="card p-4">
-          <h3 className="text-sm font-medium mb-4">Heart Rate Trend</h3>
+        <div className="card p-5">
+          <h3 className="section-title mb-4">Average heart rate</h3>
           <div className="h-40">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={hrChartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1F1F1F" />
-                <XAxis dataKey="date" tick={{ fill: "#666", fontSize: 10 }} tickLine={false} />
+                <CartesianGrid {...CHART_GRID_PROPS} />
+                <XAxis dataKey="date" tick={CHART_TICK} tickLine={false} tickFormatter={formatChartDate} />
                 <YAxis
-                  tick={{ fill: "#666", fontSize: 10 }}
+                  tick={CHART_TICK}
                   tickLine={false}
                   axisLine={false}
                   domain={["auto", "auto"]}
@@ -280,7 +274,7 @@ export default function RunningTab({
                 <Line
                   type="monotone"
                   dataKey="hr"
-                  stroke="#ef4444"
+                  stroke="var(--accent)"
                   strokeWidth={2}
                   dot={{ r: 3, fill: "#ef4444" }}
                 />

@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MuscleHeatmap } from "@/components/heatmap/MuscleHeatmap";
 import { computeE1RM } from "@/lib/e1rm";
-import { ACCENT_COLORS } from "@/lib/accent-colors";
 import { muscleTagLabel } from "@/lib/muscle-tags";
 import { createClient } from "@/lib/supabase/client";
 import { formatWeight, weightUnit } from "@/lib/units";
-import type { AccentColor, Exercise, MuscleGroup, Units } from "@/types";
+import { Stat } from "@/components/ui/Stat";
+import type { Exercise, MuscleGroup, Units } from "@/types";
 
 type SelectedMuscle = MuscleGroup | "all";
 type HistoryFilter = "all" | "logged" | "not_logged";
@@ -174,13 +174,13 @@ function MuscleChip({
 }) {
   const className =
     tone === "primary"
-      ? "border-[rgba(var(--accent-rgb),0.5)] bg-[rgba(var(--accent-rgb),0.14)] text-white"
+      ? "bg-accent-fill text-accent"
       : tone === "secondary"
-        ? "border-white/12 bg-white/[0.04] text-white/70"
-        : "border-white/10 bg-white/[0.03] text-white/62";
+        ? "border-line bg-fill text-soft"
+        : "border-line bg-fill text-muted";
 
   return (
-    <span className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${className}`}>
+    <span className={`rounded-full border px-2.5 py-1 text-xs font-medium ${className}`}>
       {muscleLabel(muscle)}
     </span>
   );
@@ -199,7 +199,7 @@ function ExerciseListItem({
 }) {
   const primaryHit = selectedMuscle !== "all" && exercise.primary_muscles.includes(selectedMuscle);
   const secondaryHit = selectedMuscle !== "all" && exercise.secondary_muscles.includes(selectedMuscle);
-  const hitLabel = primaryHit ? "Primary hit" : secondaryHit ? "Secondary hit" : exercise.category;
+  const hitLabel = primaryHit ? "Primary" : secondaryHit ? "Secondary" : exercise.category;
 
   return (
     <li>
@@ -207,33 +207,15 @@ function ExerciseListItem({
         type="button"
         onClick={onSelect}
         aria-current={active ? "true" : undefined}
-        className={`w-full rounded-xl border p-3 text-left transition-all ${
-          active
-            ? "border-[rgba(var(--accent-rgb),0.6)] bg-[rgba(var(--accent-rgb),0.12)]"
-            : "border-white/10 bg-white/[0.03] hover:border-white/18 hover:bg-white/[0.055]"
-        }`}
+        className={`flex w-full items-center justify-between gap-3 px-5 py-3 text-left transition-colors ${active ? "bg-fill-strong" : "row-hover"}`}
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="truncate text-sm font-medium">{exercise.name}</div>
-            <div className="mt-1 text-xs capitalize text-muted">
-              {exercise.equipment} · {formatMovementPattern(exercise.movement_pattern)}
-            </div>
-          </div>
-          <span className="shrink-0 rounded-full border border-white/10 px-2 py-0.5 text-[10px] capitalize text-white/55">
-            {hitLabel}
+        <span className="min-w-0">
+          <span className="block truncate text-[0.9375rem] font-medium">{exercise.name}</span>
+          <span className="mt-0.5 block truncate text-[0.8125rem] text-muted">
+            {exercise.primary_muscles.map(muscleLabel).join(", ")}
           </span>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {exercise.primary_muscles.slice(0, 3).map((muscle) => (
-            <MuscleChip key={muscle} muscle={muscle} tone="primary" />
-          ))}
-          {exercise.primary_muscles.length > 3 && (
-            <span className="rounded-full border border-white/10 px-2.5 py-1 text-[11px] text-white/55">
-              +{exercise.primary_muscles.length - 3}
-            </span>
-          )}
-        </div>
+        </span>
+        <span className={`shrink-0 text-[0.8125rem] capitalize ${primaryHit ? "text-accent" : "text-muted"}`}>{hitLabel}</span>
       </button>
     </li>
   );
@@ -241,10 +223,8 @@ function ExerciseListItem({
 
 function ExerciseDetail({
   exercise,
-  accent,
 }: {
   exercise: Exercise | null;
-  accent: string;
 }) {
   if (!exercise) {
     return (
@@ -260,20 +240,19 @@ function ExerciseDetail({
     <section className="card p-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <div className="text-[11px] uppercase tracking-[0.2em] text-white/45">Exercise</div>
-          <h2 className="mt-2 text-xl font-semibold tracking-normal">{exercise.name}</h2>
-          <div className="mt-2 text-sm capitalize text-muted">
-            {exercise.equipment} · {exercise.category} · {formatMovementPattern(exercise.movement_pattern)}
+          <h2 className="text-xl font-bold tracking-tight">{exercise.name}</h2>
+          <div className="mt-1 text-sm capitalize text-muted">
+            {exercise.equipment}, {exercise.category}, {formatMovementPattern(exercise.movement_pattern)}
           </div>
         </div>
         {exercise.is_custom && (
-          <span className="w-fit rounded-full border border-white/10 px-2.5 py-1 text-xs text-white/65">Custom</span>
+          <span className="w-fit rounded-full border border-line px-2.5 py-1 text-xs text-muted">Custom</span>
         )}
       </div>
 
       <div className="mt-5 grid gap-5 sm:grid-cols-2">
         <div>
-          <div className="text-xs uppercase tracking-[0.16em] text-muted">Primary</div>
+          <div className="text-[0.8125rem] text-muted">Primary</div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {exercise.primary_muscles.map((muscle) => (
               <MuscleChip key={muscle} muscle={muscle} tone="primary" />
@@ -281,7 +260,7 @@ function ExerciseDetail({
           </div>
         </div>
         <div>
-          <div className="text-xs uppercase tracking-[0.16em] text-muted">Secondary</div>
+          <div className="text-[0.8125rem] text-muted">Secondary</div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {exercise.secondary_muscles.length > 0 ? (
               exercise.secondary_muscles.map((muscle) => (
@@ -294,34 +273,34 @@ function ExerciseDetail({
         </div>
       </div>
 
-      <div className="mt-5 border-t border-border pt-5">
+      <div className="mt-5 border-t border-line pt-5">
         <div className="flex items-center justify-between gap-3">
-          <div className="text-xs uppercase tracking-[0.16em] text-muted">Muscle Map</div>
-          <div className="flex items-center gap-3 text-[11px] text-white/55">
+          <h3 className="section-title">Where it hits</h3>
+          <div className="flex items-center gap-3 text-xs text-muted">
             <span className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full" style={{ backgroundColor: accent }} aria-hidden="true" />
+              <span className="size-2 rounded-full bg-accent" aria-hidden="true" />
               Primary
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full opacity-50" style={{ backgroundColor: accent }} aria-hidden="true" />
+              <span className="size-2 rounded-full bg-accent opacity-50" aria-hidden="true" />
               Secondary
             </span>
           </div>
         </div>
         <div className="mt-4 flex items-center justify-center gap-6">
-          <MuscleHeatmap coverage={heatmapCoverage} accent={accent} size="full" />
-          <MuscleHeatmap coverage={heatmapCoverage} accent={accent} size="full" showBack />
+          <MuscleHeatmap coverage={heatmapCoverage} size="full" />
+          <MuscleHeatmap coverage={heatmapCoverage} size="full" showBack />
         </div>
       </div>
 
       {exercise.muscle_tags.length > 0 && (
-        <div className="mt-5 border-t border-border pt-4">
-          <div className="text-xs uppercase tracking-[0.16em] text-muted">Details</div>
+        <div className="mt-5 border-t border-line pt-4">
+          <div className="text-[0.8125rem] text-muted">Details</div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {exercise.muscle_tags.map((tag) => (
               <span
                 key={tag}
-                className="rounded-full border border-white/10 bg-white/[0.035] px-2.5 py-1 text-[11px] text-white/68"
+                className="rounded-full bg-fill px-2.5 py-1 text-xs text-muted"
               >
                 {muscleTagLabel(tag)}
               </span>
@@ -359,13 +338,13 @@ function HistoryPanel({
     <section className="card p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="text-[11px] uppercase tracking-[0.2em] text-white/45">Workout History</div>
-          <div className="mt-2 text-sm text-muted">
+          <h2 className="section-title">Your history</h2>
+          <div className="mt-0.5 text-sm text-muted">
             {selectedExercise ? selectedExercise.name : "No exercise selected"}
           </div>
         </div>
         {setCount > 0 && (
-          <span className="shrink-0 rounded-full border border-white/10 px-2.5 py-1 text-xs text-white/65">
+          <span className="shrink-0 text-sm text-muted">
             {setCount} set{setCount === 1 ? "" : "s"}
           </span>
         )}
@@ -379,21 +358,10 @@ function HistoryPanel({
 
       {!loading && sessions.length > 0 && (
         <>
-          <div className="mt-5 grid grid-cols-3 gap-3 border-b border-border pb-5">
-            <div>
-              <div className="text-[11px] uppercase tracking-[0.16em] text-muted">Sessions</div>
-              <div className="mt-1 text-lg font-semibold">{sessions.length}</div>
-            </div>
-            <div>
-              <div className="text-[11px] uppercase tracking-[0.16em] text-muted">Best e1RM</div>
-              <div className="mt-1 text-lg font-semibold">
-                {best ? `${formatWeight(best.e1rm, units)} ${unit}` : "—"}
-              </div>
-            </div>
-            <div>
-              <div className="text-[11px] uppercase tracking-[0.16em] text-muted">Last</div>
-              <div className="mt-1 text-lg font-semibold">{formatDate(sessions[0].sessionDate)}</div>
-            </div>
+          <div className="mt-4 grid grid-cols-3 gap-4 border-b border-line pb-5">
+            <Stat label="Sessions" value={sessions.length} />
+            <Stat label="Best e1RM" value={best ? formatWeight(best.e1rm, units) : "—"} unit={best ? unit : undefined} />
+            <Stat label="Last" value={new Date(sessions[0].sessionDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })} />
           </div>
 
           <div className="mt-5 flex flex-col gap-5">
@@ -404,7 +372,7 @@ function HistoryPanel({
                     {formatDate(session.sessionDate)}
                   </Link>
                   <span className="text-xs text-muted">
-                    {session.sets.length} set{session.sets.length === 1 ? "" : "s"} · {formatWeight(session.bestE1RM, units)} {unit} e1RM
+                    {session.sets.length} set{session.sets.length === 1 ? "" : "s"}, {formatWeight(session.bestE1RM, units)} {unit} e1RM
                   </span>
                 </div>
                 <div className="flex flex-col gap-1.5">
@@ -412,7 +380,7 @@ function HistoryPanel({
                     <div key={set.id} className="grid grid-cols-[3.75rem_1fr_auto] gap-3 text-sm">
                       <span className="text-muted">Set {set.setNumber}</span>
                       <span>
-                        {formatWeight(set.weight, units)} {unit} x {set.reps}
+                        {formatWeight(set.weight, units)} {unit} × {set.reps}
                         {set.rpe ? <span className="text-muted"> @ RPE {set.rpe}</span> : null}
                       </span>
                       <span className="text-right text-muted">{formatWeight(set.e1rm, units)}</span>
@@ -435,7 +403,6 @@ export function MuscleLookupClient() {
   const [selectedExerciseId, setSelectedExerciseId] = useState<string | null>(null);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [units, setUnits] = useState<Units>("imperial");
-  const [accent, setAccent] = useState("#3B82F6");
   const [loadingExercises, setLoadingExercises] = useState(true);
   const [exerciseError, setExerciseError] = useState<string | null>(null);
   const [loggedExerciseIds, setLoggedExerciseIds] = useState<Set<string>>(() => new Set());
@@ -476,13 +443,9 @@ export function MuscleLookupClient() {
       setAuthResolved(true);
 
       if (user) {
-        const profileRes = await supabase.from("profiles").select("units, accent_color").eq("id", user.id).single();
+        const profileRes = await supabase.from("profiles").select("units").eq("id", user.id).single();
         if (!cancelled && profileRes.data?.units) {
           setUnits(profileRes.data.units as Units);
-        }
-        if (!cancelled && profileRes.data?.accent_color) {
-          const color = ACCENT_COLORS.find((item) => item.value === (profileRes.data.accent_color as AccentColor));
-          if (color) setAccent(color.hex);
         }
       }
 
@@ -640,24 +603,21 @@ export function MuscleLookupClient() {
   const selectedExerciseMuscles = selectedExercise ? exerciseMuscles(selectedExercise) : new Set<MuscleGroup>();
 
   return (
-    <div className="page-shell flex flex-col gap-5">
+    <div className="page-shell flex flex-col gap-4">
       <div className="flex items-center gap-3">
         <Link
           href="/log"
           aria-label="Back to log"
-          className="shrink-0 flex size-9 items-center justify-center rounded-full border border-white/10 text-white/55 transition-colors hover:border-white/20 hover:text-white"
+          className="icon-btn shrink-0"
         >
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-4">
             <path d="M15 18l-6-6 6-6" />
           </svg>
         </Link>
-        <div className="min-w-0">
-          <div className="page-kicker mb-1">Log</div>
-          <h1 className="text-2xl font-semibold tracking-normal sm:text-3xl">Muscle Lookup</h1>
-        </div>
+        <h1 className="text-xl font-bold tracking-tight">Muscle lookup</h1>
       </div>
 
-      <section className="card p-4">
+      <section className="card p-5">
         <label htmlFor="exercise-lookup-search" className="sr-only">
           Search exercises
         </label>
@@ -666,44 +626,36 @@ export function MuscleLookupClient() {
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search exercises, muscles, or equipment..."
-          className="w-full rounded-xl border border-border bg-background p-3 text-sm text-white placeholder:text-white/28 focus:border-[var(--accent)] focus:outline-none"
+          placeholder="Search exercises or muscles"
+          className="field"
         />
 
         <div className="mt-4">
-          <div className="text-[11px] uppercase tracking-[0.16em] text-muted">History</div>
-          <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Exercise history filter">
+          <div className="text-[0.8125rem] text-muted">History</div>
+          <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Exercise history filter">
             {HISTORY_FILTERS.map((filter) => (
               <button
                 key={filter.value}
                 type="button"
                 aria-pressed={historyFilter === filter.value}
                 onClick={() => setHistoryFilter(filter.value)}
-                className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-                  historyFilter === filter.value
-                    ? "border-[rgba(var(--accent-rgb),0.5)] bg-[rgba(var(--accent-rgb),0.16)] text-white"
-                    : "border-white/10 bg-white/[0.035] text-white/62 hover:text-white"
-                }`}
+                className="chip"
               >
                 {filter.label}
               </button>
             ))}
           </div>
-          {historyFilterError && <div className="mt-2 text-xs text-red-300">{historyFilterError}</div>}
+          {historyFilterError && <div className="mt-2 text-xs text-bad">{historyFilterError}</div>}
         </div>
 
         <div className="mt-4">
-          <div className="text-[11px] uppercase tracking-[0.16em] text-muted">Muscles</div>
-          <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Muscle filter">
+          <div className="text-[0.8125rem] text-muted">Muscles</div>
+          <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Muscle filter">
             <button
               type="button"
               aria-pressed={selectedMuscle === "all"}
               onClick={() => setSelectedMuscle("all")}
-              className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-                selectedMuscle === "all"
-                  ? "border-[rgba(var(--accent-rgb),0.5)] bg-[rgba(var(--accent-rgb),0.16)] text-white"
-                  : "border-white/10 bg-white/[0.035] text-white/62 hover:text-white"
-              }`}
+              className="chip"
             >
               All muscles
             </button>
@@ -714,13 +666,7 @@ export function MuscleLookupClient() {
                   type="button"
                   aria-pressed={selectedMuscle === muscle}
                   onClick={() => setSelectedMuscle(muscle)}
-                  className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-                    selectedMuscle === muscle
-                      ? "border-[rgba(var(--accent-rgb),0.5)] bg-[rgba(var(--accent-rgb),0.16)] text-white"
-                      : selectedExerciseMuscles.has(muscle)
-                        ? "border-white/14 bg-white/[0.055] text-white/74 hover:text-white"
-                        : "border-white/10 bg-white/[0.035] text-white/62 hover:text-white"
-                  }`}
+                  className={`chip ${selectedExerciseMuscles.has(muscle) ? "font-semibold" : ""}`}
                 >
                   {muscleLabel(muscle)}
                 </button>
@@ -732,14 +678,14 @@ export function MuscleLookupClient() {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)] lg:items-start">
         <section className="card flex min-h-[22rem] flex-col overflow-hidden">
-          <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-            <div className="text-sm font-medium">Exercises</div>
-            <div className="text-xs text-muted">
-              {loadingExercises ? "Loading" : `${visibleExercises.length} / ${exercises.length}`}
+          <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+            <h2 className="section-title">Exercises</h2>
+            <div className="text-sm text-muted">
+              {loadingExercises ? "Loading" : `${visibleExercises.length} of ${exercises.length}`}
             </div>
           </div>
 
-          {exerciseError && <div className="p-4 text-sm text-red-300">{exerciseError}</div>}
+          {exerciseError && <div className="p-4 text-sm text-bad">{exerciseError}</div>}
 
           {!exerciseError && loadingExercises && <div className="p-4 text-sm text-muted">Loading exercises…</div>}
 
@@ -748,7 +694,7 @@ export function MuscleLookupClient() {
           )}
 
           {!exerciseError && visibleExercises.length > 0 && (
-            <ul className="flex max-h-[28rem] flex-col gap-2 overflow-y-auto p-3 lg:max-h-[calc(100vh-19rem)]">
+            <ul className="flex max-h-[28rem] flex-col divide-y divide-line overflow-y-auto lg:max-h-[calc(100vh-19rem)]">
               {visibleExercises.map((exercise) => (
                 <ExerciseListItem
                   key={exercise.id}
@@ -763,9 +709,9 @@ export function MuscleLookupClient() {
         </section>
 
         <div className="flex flex-col gap-4">
-          <ExerciseDetail exercise={selectedExercise} accent={accent} />
+          <ExerciseDetail exercise={selectedExercise} />
           {historyError && (
-            <div className="rounded-xl border border-red-400/20 bg-red-400/[0.06] px-4 py-3 text-sm text-red-200">
+            <div className="rounded-xl bg-bad-fill px-4 py-3 text-sm text-bad">
               {historyError}
             </div>
           )}

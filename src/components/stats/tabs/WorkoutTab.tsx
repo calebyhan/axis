@@ -9,22 +9,15 @@ import {
   ResponsiveContainer,
   CartesianGrid,
 } from "recharts";
-import { CHART_TOOLTIP_PROPS } from "@/components/stats/chartTheme";
+import { CHART_TOOLTIP_PROPS, CHART_GRID_PROPS, CHART_TICK, formatChartDate } from "@/components/stats/chartTheme";
 import { MuscleHeatmap } from "@/components/heatmap/MuscleHeatmap";
 import { BalanceScoreCard } from "@/components/strength/BalanceScoreCard";
+import { Stat } from "@/components/ui/Stat";
 import type { StrengthBalanceSummary } from "@/lib/strength-balance";
 import { weightUnit, formatWeight } from "@/lib/units";
 import { STATS_RANGE_CONTEXT_LABELS, type TimeRange } from "@/lib/stats-ranges";
 import type { MuscleGroup, MuscleHeatmapDetails, Units } from "@/types";
 
-function StatCard({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="card min-w-0 p-3 flex flex-col gap-1">
-      <span className="text-xs text-muted">{label}</span>
-      <span className="break-words text-base font-semibold leading-tight">{value}</span>
-    </div>
-  );
-}
 
 interface WorkoutSummary {
   sessionCount: number;
@@ -48,27 +41,28 @@ export default function WorkoutTab({ workoutSummary, volumeChartData, timeRange,
   const hasMuscleCoverage = activeMuscleCount > 0;
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-2 gap-2 min-[420px]:grid-cols-3">
-        <StatCard label="Sessions" value={String(workoutSummary.sessionCount)} />
-        <StatCard
-          label={`Volume (${weightUnit(units)})`}
+    <div className="flex flex-col gap-4">
+      <div className="card grid gap-x-4 gap-y-5 p-5 grid-cols-3">
+        <Stat label="Sessions" value={String(workoutSummary.sessionCount)} />
+        <Stat
+          label="Volume"
+          unit={weightUnit(units)}
           value={workoutSummary.totalVolume === 0 ? "—" : formatWeight(workoutSummary.totalVolume, units)}
         />
-        <StatCard label="Total Sets" value={String(workoutSummary.totalSets)} />
+        <Stat label="Sets" value={String(workoutSummary.totalSets)} />
       </div>
 
-      <div className="mobile-landscape-stack lg:grid lg:grid-cols-2 lg:gap-5 flex flex-col gap-5">
-        <div className="card p-4">
+      <div className="mobile-landscape-stack lg:grid lg:grid-cols-2 lg:gap-4 flex flex-col gap-4">
+        <div className="card p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h3 className="text-sm font-medium">Muscle Coverage</h3>
+              <h3 className="section-title">Muscles</h3>
               <p className="mt-1 text-xs text-muted">
                 {hasMuscleCoverage ? `${activeMuscleCount} groups trained` : "No strength sets for this period."}
               </p>
             </div>
             {workoutSummary.totalSets > 0 && (
-              <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs text-accent">
+              <span className="text-sm text-muted">
                 {workoutSummary.totalSets} sets
               </span>
             )}
@@ -90,23 +84,23 @@ export default function WorkoutTab({ workoutSummary, volumeChartData, timeRange,
           </div>
         </div>
 
-        <div className="card p-4">
-          <h3 className="text-sm font-medium mb-4">Volume Over Time ({weightUnit(units)})</h3>
+        <div className="card p-5">
+          <h3 className="section-title mb-4">Volume ({weightUnit(units)})</h3>
           {volumeChartData.length === 0 ? (
             <p className="text-muted text-sm">No data for this period.</p>
           ) : (
             <div className="h-40">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={volumeChartData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1F1F1F" />
+                  <CartesianGrid {...CHART_GRID_PROPS} />
                   <XAxis
                     dataKey="period"
-                    tick={{ fill: "#666", fontSize: 10 }}
+                    tick={CHART_TICK}
                     tickLine={false}
-                    tickFormatter={(value) => String(value).slice(5)}
+                    tickFormatter={formatChartDate}
                   />
                   <YAxis
-                    tick={{ fill: "#666", fontSize: 10 }}
+                    tick={CHART_TICK}
                     tickLine={false}
                     axisLine={false}
                     tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v)}
@@ -115,7 +109,7 @@ export default function WorkoutTab({ workoutSummary, volumeChartData, timeRange,
                     {...CHART_TOOLTIP_PROPS}
                     formatter={(v) => [`${v} ${weightUnit(units)}`, "Volume"]}
                   />
-                  <Bar dataKey="volume" fill="var(--accent, #3B82F6)" radius={[3, 3, 0, 0]} />
+                  <Bar maxBarSize={36} dataKey="volume" fill="var(--accent)" radius={[3, 3, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -130,8 +124,8 @@ export default function WorkoutTab({ workoutSummary, volumeChartData, timeRange,
         />
 
         {workoutSummary.topExercises.length > 0 && (
-          <div className="mobile-landscape-unspan card p-4 lg:col-span-2">
-            <h3 className="text-sm font-medium mb-3">Top Exercises by Volume</h3>
+          <div className="mobile-landscape-unspan card p-5 lg:col-span-2">
+            <h3 className="section-title mb-3">Top exercises by volume</h3>
             <div className="flex flex-col gap-3">
               {(() => {
                 const maxVol = workoutSummary.topExercises[0].volume;
@@ -143,10 +137,10 @@ export default function WorkoutTab({ workoutSummary, volumeChartData, timeRange,
                       <div className="flex min-w-0 flex-col gap-1 text-sm sm:flex-row sm:justify-between">
                         <span className="font-medium truncate pr-2">{ex.name}</span>
                         <span className="text-muted shrink-0">
-                          {formatWeight(ex.volume, units)} {weightUnit(units)} · {ex.sets} sets
+                          {formatWeight(ex.volume, units)} {weightUnit(units)}, {ex.sets} sets
                         </span>
                       </div>
-                      <div className="h-1.5 bg-border rounded-full overflow-hidden">
+                      <div className="h-1.5 bg-fill rounded-full overflow-hidden">
                         <div
                           className="h-full rounded-full bg-accent"
                           style={{ width: `${(displayVol / maxDisplay) * 100}%` }}

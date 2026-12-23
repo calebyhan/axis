@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { CHART_LINE_TOOLTIP_PROPS } from "@/components/stats/chartTheme";
+import { CHART_LINE_TOOLTIP_PROPS, CHART_TICK } from "@/components/stats/chartTheme";
 import { useExerciseHistory, type ExerciseSetRecord } from "@/hooks/useExerciseHistory";
 import { displayWeightToKg, kgToDisplayWeight, roundDisplayWeight, weightUnit } from "@/lib/units";
 import type { Exercise, Units } from "@/types";
@@ -57,10 +57,10 @@ export function RecentStatsPanel({ exercise, weightIncrement, units, onAcceptSug
 
   if (loading) {
     return (
-      <div className="fixed inset-0 bg-background/80 z-50 flex items-end">
-        <div className="w-full card rounded-b-none p-6 pb-nav animate-pulse">
-          <div className="h-4 bg-border rounded w-1/2 mb-4" />
-          <div className="h-4 bg-border rounded w-3/4" />
+      <div className="absolute inset-0 z-20 flex items-end bg-black/70">
+        <div className="w-full animate-pulse rounded-t-3xl bg-raised p-6 pb-nav">
+          <div className="h-4 bg-fill rounded w-1/2 mb-4" />
+          <div className="h-4 bg-fill rounded w-3/4" />
         </div>
       </div>
     );
@@ -70,15 +70,15 @@ export function RecentStatsPanel({ exercise, weightIncrement, units, onAcceptSug
     <dialog
       open
       aria-labelledby="recent-stats-title"
-      className="fixed inset-0 m-0 p-0 border-0 max-w-none max-h-none w-full h-full bg-background/80 z-50 flex items-end"
+      className="absolute inset-0 z-20 m-0 flex h-full max-h-none w-full max-w-none items-end border-0 bg-black/70 p-0"
     >
       <div className="absolute inset-0" aria-hidden="true" onClick={onDismiss} onKeyDown={(e) => e.key === "Escape" && onDismiss()} />
       <div
-        className="relative z-10 w-full card rounded-b-none p-5 pb-nav max-h-[75vh] overflow-y-auto"
+        className="relative z-10 max-h-[80%] w-full overflow-y-auto rounded-t-3xl bg-raised p-5 pb-nav lg:pb-5"
       >
         <div className="flex items-center justify-between mb-4">
-          <h3 id="recent-stats-title" className="font-medium">{exercise.name}</h3>
-          <button type="button" onClick={onDismiss} className="rounded-lg px-3 py-2 text-sm text-muted hover:text-white">Close</button>
+          <h3 id="recent-stats-title" className="section-title">{exercise.name}</h3>
+          <button type="button" onClick={onDismiss} className="btn btn-sm">Close</button>
         </div>
 
         {sets.length === 0 ? (
@@ -87,10 +87,10 @@ export function RecentStatsPanel({ exercise, weightIncrement, units, onAcceptSug
           <div className="flex flex-col gap-5">
             {/* Last session */}
             <div>
-              <p className="text-xs text-muted mb-2 uppercase tracking-wide">Last Session</p>
+              <h4 className="mb-2 text-sm font-medium text-muted">Last session</h4>
               <div className="flex flex-col gap-1">
-                {lastSession.map((s, lastSetIdx) => (
-                  <div key={`set-${s.set_number}`} className="grid grid-cols-[3.25rem_minmax(0,1fr)_3.75rem] gap-2 text-sm">
+                {lastSession.map((s, index) => (
+                  <div key={`set-${index}`} className="grid grid-cols-[3.25rem_minmax(0,1fr)_3.75rem] gap-2 text-sm">
                     <span className="text-muted">Set {s.set_number}</span>
                     <span className="min-w-0 truncate">{d(s.weight)} {unit} × {s.reps} @ RPE {s.rpe}</span>
                     <span className="text-right text-muted">{d(s.e1rm).toFixed(1)}</span>
@@ -102,24 +102,27 @@ export function RecentStatsPanel({ exercise, weightIncrement, units, onAcceptSug
             {/* All-time best */}
             {allTimeMax && (
               <div>
-                <p className="text-xs text-muted mb-1 uppercase tracking-wide">All-Time Best</p>
-                <p className="text-sm">
-                  {d(allTimeMax.weight)} {unit} × {allTimeMax.reps} ={" "}
-                  <span className="text-white font-medium">{d(allTimeMax.e1rm).toFixed(1)} {unit} e1RM</span>
-                </p>
+                <h4 className="text-sm font-medium text-muted">Best estimated 1RM</h4>
+                <div className="mt-1 flex items-baseline gap-3">
+                  <span className="figure text-[2rem]">
+                    {d(allTimeMax.e1rm).toFixed(1)}
+                    <span className="figure-unit">{unit}</span>
+                  </span>
+                  <span className="text-sm text-muted">from {d(allTimeMax.weight)} {unit} × {allTimeMax.reps}</span>
+                </div>
               </div>
             )}
 
             {/* e1RM trend chart */}
             {chartData.length > 1 && (
               <div>
-                <p className="text-xs text-muted mb-1 uppercase tracking-wide">e1RM Trend (last {chartData.length} sessions)</p>
+                <h4 className="mb-1 text-sm font-medium text-muted">e1RM over {chartData.length} sessions</h4>
                 <div className="h-32">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                       <XAxis
                         dataKey="date"
-                        tick={{ fill: "#666", fontSize: 10 }}
+                        tick={CHART_TICK}
                         tickLine={false}
                         axisLine={false}
                         tickFormatter={(value) => formatShortDate(value)}
@@ -133,9 +136,9 @@ export function RecentStatsPanel({ exercise, weightIncrement, units, onAcceptSug
                       <Line
                         type="monotone"
                         dataKey="e1rm"
-                        stroke="var(--accent, #3B82F6)"
+                        stroke="var(--accent)"
                         strokeWidth={2}
-                        dot={{ r: 3, fill: "var(--accent, #3B82F6)", strokeWidth: 0 }}
+                        dot={{ r: 3, fill: "var(--accent)", strokeWidth: 0 }}
                         activeDot={{ r: 4 }}
                       />
                     </LineChart>
@@ -148,7 +151,7 @@ export function RecentStatsPanel({ exercise, weightIncrement, units, onAcceptSug
             {sessions.length > 1 && (
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <p className="text-xs text-muted uppercase tracking-wide">Session History</p>
+                  <h4 className="text-sm font-medium text-muted">Earlier sessions</h4>
                   {sessions.length > HISTORY_PREVIEW_COUNT && (
                     <button
                       type="button"
@@ -169,19 +172,19 @@ export function RecentStatsPanel({ exercise, weightIncrement, units, onAcceptSug
                         : null;
                       const delta = olderBest ? best.e1rm - olderBest.e1rm : null;
                       return (
-                        <div key={sess[0].session_date} className="border-t border-white/5 pt-3">
+                        <div key={sess[0].session_date} className="border-t border-line pt-3">
                           <div className="flex items-center justify-between text-xs text-muted mb-1">
                             <span>{formatFullDate(sess[0].session_date)}</span>
                             {delta !== null && (
-                              <span className={delta > 0 ? "text-green-400" : delta < 0 ? "text-red-400" : "text-muted"}>
+                              <span className={delta > 0 ? "text-good" : delta < 0 ? "text-bad" : "text-muted"}>
                                 {delta > 0 ? "+" : ""}
                                 {d(delta).toFixed(1)} {unit}
                               </span>
                             )}
                           </div>
                           <div className="flex flex-col gap-0.5">
-                            {sess.map((s) => (
-                              <div key={`hist-set-${sess[0].session_date}-${s.set_number}`} className="grid grid-cols-[3.25rem_minmax(0,1fr)_3.75rem] gap-2 text-sm">
+                            {sess.map((s, setIndex) => (
+                              <div key={`hist-set-${sess[0].session_date}-${setIndex}`} className="grid grid-cols-[3.25rem_minmax(0,1fr)_3.75rem] gap-2 text-sm">
                                 <span className="text-muted">Set {s.set_number}</span>
                                 <span className="min-w-0 truncate">{d(s.weight)} {unit} × {s.reps} @ RPE {s.rpe}</span>
                                 <span className="text-right text-muted">{d(s.e1rm).toFixed(1)}</span>
@@ -200,9 +203,9 @@ export function RecentStatsPanel({ exercise, weightIncrement, units, onAcceptSug
               <button
                 type="button"
                 onClick={() => onAcceptSuggestion(suggestion)}
-                className="w-full border border-accent rounded-lg py-2.5 text-sm font-medium text-accent hover:bg-accent/10 transition-colors"
+                className="btn btn-primary w-full"
               >
-                Try {d(suggestion.weight)} {unit} × {suggestion.reps}
+                Use {d(suggestion.weight)} {unit} × {suggestion.reps}
               </button>
             )}
           </div>

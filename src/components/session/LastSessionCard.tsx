@@ -22,7 +22,7 @@ function sessionTitle({ summary, dayTypeName, matchedDayTypeName }: LastSessionC
     const name = dayTypeName ?? matchedDayTypeName;
     return name ? `Last ${name}` : "Last session";
   }
-  return matchedDayTypeName ? `Last similar · ${matchedDayTypeName}` : "Last similar session";
+  return matchedDayTypeName ? `Last similar (${matchedDayTypeName})` : "Last similar session";
 }
 
 function TopSetLine({ exercise, units }: { exercise: LastSessionExercise; units: Units }) {
@@ -30,8 +30,8 @@ function TopSetLine({ exercise, units }: { exercise: LastSessionExercise; units:
   const weight = roundDisplayWeight(kgToDisplayWeight(topSet.weight, units));
 
   return (
-    <span className="text-xs text-muted">
-      {setCount} set{setCount === 1 ? "" : "s"} · top {weight} {weightUnit(units)} × {topSet.reps}
+    <span className="text-[0.8125rem] text-muted">
+      {setCount} set{setCount === 1 ? "" : "s"}, top {weight} {weightUnit(units)} × {topSet.reps}
       {topSet.rpe !== null ? ` @ RPE ${topSet.rpe}` : ""}
     </span>
   );
@@ -41,7 +41,7 @@ function LastSessionRows(props: LastSessionContentProps) {
   const { summary, units, loggedExerciseIds, onSelectExercise } = props;
 
   return (
-    <ul className="flex flex-col gap-1">
+    <ul className="divide-y divide-line">
       {summary.exercises.map((exercise) => {
         const logged = loggedExerciseIds.has(exercise.exerciseId);
         return (
@@ -49,16 +49,16 @@ function LastSessionRows(props: LastSessionContentProps) {
             <button
               type="button"
               onClick={() => onSelectExercise(exercise.exerciseId)}
-              className="w-full flex items-center justify-between gap-3 rounded-lg p-3 text-left border border-transparent hover:bg-surface hover:border-border transition-all"
+              className="row-hover flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
             >
               <span className="min-w-0 flex-1">
-                <span className={`block truncate text-sm font-medium ${logged ? "text-muted" : ""}`}>
+                <span className={`block truncate text-[0.9375rem] font-medium ${logged ? "text-muted" : ""}`}>
                   {exercise.name}
                 </span>
                 <TopSetLine exercise={exercise} units={units} />
               </span>
               {logged ? (
-                <span className="shrink-0 text-xs text-green-400" aria-label="Already logged today">
+                <span className="shrink-0 text-xs text-good" aria-label="Already logged today">
                   Logged
                 </span>
               ) : (
@@ -78,11 +78,11 @@ function LastSessionRows(props: LastSessionContentProps) {
 export function LastSessionCard(props: LastSessionContentProps) {
   return (
     <div>
-      <div className="flex items-baseline justify-between gap-3 mb-2">
-        <p className="text-xs text-muted uppercase tracking-wide">{sessionTitle(props)}</p>
-        <p className="text-xs text-muted">{formatRelativeCalendarDate(props.summary.startTime, new Date(), { weekday: "long" })}</p>
+      <div className="flex items-baseline justify-between gap-3 mb-2 px-1">
+        <h3 className="section-title">{sessionTitle(props)}</h3>
+        <p className="text-sm text-muted">{formatRelativeCalendarDate(props.summary.startTime, new Date(), { weekday: "long" })}</p>
       </div>
-      <div className="card p-1">
+      <div className="card overflow-hidden">
         <LastSessionRows {...props} />
       </div>
     </div>
@@ -97,7 +97,7 @@ export function LastSessionSheet({ onDismiss, ...props }: LastSessionContentProp
     <dialog
       open
       aria-labelledby="last-session-title"
-      className="fixed inset-0 m-0 p-0 border-0 max-w-none max-h-none w-full h-full bg-background/80 z-50 flex items-end"
+      className="absolute inset-0 z-20 m-0 flex h-full max-h-none w-full max-w-none items-end border-0 bg-black/70 p-0"
     >
       <div
         className="absolute inset-0"
@@ -105,14 +105,14 @@ export function LastSessionSheet({ onDismiss, ...props }: LastSessionContentProp
         onClick={onDismiss}
         onKeyDown={(event) => event.key === "Escape" && onDismiss()}
       />
-      <div className="relative z-10 w-full card rounded-b-none p-5 pb-nav max-h-[75vh] overflow-y-auto">
+      <div className="relative z-10 max-h-[80%] w-full overflow-y-auto rounded-t-3xl bg-raised p-5 pb-nav lg:pb-5">
         <div className="flex items-center justify-between gap-3 mb-1">
-          <h3 id="last-session-title" className="font-medium">{title}</h3>
-          <button type="button" onClick={onDismiss} className="rounded-lg px-3 py-2 text-sm text-muted hover:text-white">
+          <h3 id="last-session-title" className="section-title">{title}</h3>
+          <button type="button" onClick={onDismiss} className="btn btn-sm">
             Close
           </button>
         </div>
-        <p className="text-xs text-muted mb-4">
+        <p className="mb-2 text-sm text-muted">
           {formatRelativeCalendarDate(props.summary.startTime, new Date(), { weekday: "long" })}
         </p>
         <LastSessionRows {...props} />

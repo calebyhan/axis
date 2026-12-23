@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 
 const LeafletMap = dynamic(
   () => import("./LeafletMap").then((m) => m.LeafletMap),
-  { ssr: false, loading: () => <div className="w-full h-full bg-[#0a0a0a]" /> }
+  { ssr: false, loading: () => <div className="w-full h-full bg-background" /> }
 );
 
 export function RouteMapExpandable({ polyline }: { polyline: string }) {
@@ -39,7 +39,6 @@ export function RouteMapExpandable({ polyline }: { polyline: string }) {
         <div className="w-full h-full pointer-events-none" aria-hidden="true">
           <LeafletMap polyline={polyline} interactive={false} />
         </div>
-        <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent pointer-events-none" />
         <button
           type="button"
           className="absolute inset-0 z-[700] appearance-none border-0 rounded-none bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-white/35 focus-visible:ring-inset"
@@ -51,7 +50,7 @@ export function RouteMapExpandable({ polyline }: { polyline: string }) {
       {open && typeof document !== "undefined" &&
         createPortal(
           <div
-            className="fixed inset-0 z-[2000] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+            className="fixed inset-0 z-[2000] bg-black/80 flex items-center justify-center p-4"
             onClick={() => setOpen(false)}
             onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
             role="dialog"
@@ -59,17 +58,17 @@ export function RouteMapExpandable({ polyline }: { polyline: string }) {
             aria-label="Interactive route map"
           >
             <div
-              className="relative w-full max-w-3xl rounded-2xl overflow-hidden border border-white/10 bg-[#050505] shadow-[0_28px_80px_rgba(0,0,0,0.55)]"
+              className="relative w-full max-w-3xl rounded-2xl overflow-hidden bg-surface"
               style={{ height: "70vh" }}
               onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => e.stopPropagation()}
+              onKeyDown={(e) => { if (e.key !== "Escape") e.stopPropagation(); }}
               role="document"
             >
               <LeafletMap key={`modal-${polyline}`} polyline={polyline} interactive={true} />
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="absolute top-3 right-3 z-[1000] bg-black/70 backdrop-blur-sm border border-white/10 text-white/80 rounded-full size-8 flex items-center justify-center hover:text-white transition-colors text-sm"
+                className="icon-btn !bg-raised absolute top-3 right-3 z-[1000]"
                 aria-label="Close map"
               >
                 <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={2}>

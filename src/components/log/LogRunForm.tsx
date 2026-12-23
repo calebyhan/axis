@@ -70,7 +70,7 @@ export function LogRunForm({ onSave, units = "metric" }: { onSave: () => void; u
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       <div>
-        <label htmlFor="log-run-distance" className="block text-xs text-muted mb-1.5">Distance ({distanceUnit(units)})</label>
+        <label htmlFor="log-run-distance" className="block mb-1.5 text-[0.8125rem] text-muted">Distance ({distanceUnit(units)})</label>
         <input
           id="log-run-distance"
           type="number"
@@ -78,13 +78,13 @@ export function LogRunForm({ onSave, units = "metric" }: { onSave: () => void; u
           value={form.distance}
           onChange={(e) => setField("distance", e.target.value)}
           placeholder="5.0"
-          className="w-full bg-background border border-border rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[var(--accent)]"
+          className="field"
           required
         />
       </div>
 
       <div>
-        <div className="block text-xs text-muted mb-1.5">Duration</div>
+        <div className="block mb-1.5 text-[0.8125rem] text-muted">Duration</div>
         <div className="flex gap-2">
           <label htmlFor="log-run-hours" className="sr-only">Hours</label>
           <input
@@ -94,7 +94,7 @@ export function LogRunForm({ onSave, units = "metric" }: { onSave: () => void; u
             value={form.hours}
             onChange={(e) => setField("hours", e.target.value)}
             placeholder="0"
-            className="flex-1 bg-background border border-border rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[var(--accent)] text-center"
+            className="field flex-1 text-center"
           />
           <span className="text-muted self-center">h</span>
           <label htmlFor="log-run-minutes" className="sr-only">Minutes</label>
@@ -106,14 +106,14 @@ export function LogRunForm({ onSave, units = "metric" }: { onSave: () => void; u
             value={form.minutes}
             onChange={(e) => setField("minutes", e.target.value)}
             placeholder="30"
-            className="flex-1 bg-background border border-border rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[var(--accent)] text-center"
+            className="field flex-1 text-center"
           />
           <span className="text-muted self-center">m</span>
         </div>
       </div>
 
       <div>
-        <div className="block text-xs text-muted mb-1.5">Perceived Effort</div>
+        <div className="block mb-1.5 text-[0.8125rem] text-muted">Effort, 1 easy to 5 all out</div>
         <div className="flex gap-2" role="group" aria-label="Perceived effort">
           {[1, 2, 3, 4, 5].map((v) => (
             <button
@@ -121,8 +121,8 @@ export function LogRunForm({ onSave, units = "metric" }: { onSave: () => void; u
               type="button"
               aria-pressed={form.effort === v}
               onClick={() => setField("effort", v)}
-              className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${
-                form.effort === v ? "border-accent text-accent" : "border-border text-muted hover:text-white"
+              className={`figure min-h-11 flex-1 rounded-xl text-lg transition-colors ${
+                form.effort === v ? "bg-accent text-[var(--on-accent)]" : "bg-fill text-soft hover:bg-fill-strong"
               }`}
             >
               {v}
@@ -132,25 +132,25 @@ export function LogRunForm({ onSave, units = "metric" }: { onSave: () => void; u
       </div>
 
       <div>
-        <label htmlFor="log-run-notes" className="block text-xs text-muted mb-1.5">Notes (optional)</label>
+        <label htmlFor="log-run-notes" className="block mb-1.5 text-[0.8125rem] text-muted">Notes (optional)</label>
         <textarea
           id="log-run-notes"
           value={form.notes}
           onChange={(e) => setField("notes", e.target.value)}
           rows={2}
-          className="w-full bg-background border border-border rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[var(--accent)] resize-none"
+          className="field resize-none"
           placeholder="Felt good, new route..."
         />
       </div>
 
-      {error && <p className="text-red-400 text-xs">{error}</p>}
+      {error && <p className="text-bad text-xs">{error}</p>}
 
       <button
         type="submit"
         disabled={saving}
-        className="w-full bg-accent py-3 rounded-lg text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
+        className="btn btn-primary w-full"
       >
-        {saving ? "Saving..." : "Save Run"}
+        {saving ? "Saving…" : "Save run"}
       </button>
     </form>
   );

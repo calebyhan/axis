@@ -10,8 +10,9 @@ import {
   CartesianGrid,
 } from "recharts";
 import { CalendarMonth } from "@/components/calendar/CalendarMonth";
-import { CHART_TOOLTIP_PROPS } from "@/components/stats/chartTheme";
+import { CHART_TOOLTIP_PROPS, CHART_GRID_PROPS, CHART_TICK, formatChartDate } from "@/components/stats/chartTheme";
 import { buildCalendarActiveDays } from "@/lib/calendar";
+import { Stat } from "@/components/ui/Stat";
 import type { AdherenceWeek } from "@/lib/adherence";
 import { dateKeyToLocalDate } from "@/lib/time-zone";
 import type { HistoricalPlanCalendarData } from "@/lib/queries/stats";
@@ -26,10 +27,10 @@ interface Props {
   trainingLoad: TrainingLoadPoint[];
 }
 
-const BAND_STYLES: Record<VolumeRecommendation["band"], { label: string; badge: string }> = {
-  ramp: { label: "Ramp", badge: "border-green-500/25 bg-green-500/[0.12] text-green-300" },
-  maintain: { label: "Maintain", badge: "border-blue-500/25 bg-blue-500/[0.12] text-blue-300" },
-  deload: { label: "Deload", badge: "border-orange-500/25 bg-orange-500/[0.12] text-orange-300" },
+const BAND_STYLES: Record<VolumeRecommendation["band"], { label: string; tone: string }> = {
+  ramp: { label: "Ramp", tone: "text-good" },
+  maintain: { label: "Maintain", tone: "text-soft" },
+  deload: { label: "Deload", tone: "text-warn" },
 };
 
 export default function PlanTab({ adherence, planCalendarData, timeRange, trainingLoad }: Props) {
@@ -48,7 +49,7 @@ export default function PlanTab({ adherence, planCalendarData, timeRange, traini
   );
   const rate = totals.planned > 0 ? Math.round((totals.completed / totals.planned) * 100) : null;
   const chartData = adherence.map((week) => ({
-    week: week.weekStart.slice(5),
+    week: week.weekStart,
     completed: week.summary.completed + week.summary.swapped,
     missed: week.summary.missed,
     pending: week.summary.pending,
@@ -61,17 +62,17 @@ export default function PlanTab({ adherence, planCalendarData, timeRange, traini
   const calendarMonths = timeRange === "all" ? buildPlanCalendarMonths(adherence, planCalendarData) : [];
 
   return (
-    <div className="flex flex-col gap-5">
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        <StatCard label="Adherence" value={rate === null ? "—" : `${rate}%`} />
-        <StatCard label="Completed" value={String(totals.completed)} />
-        <StatCard label="Missed" value={String(totals.missed)} />
-        <StatCard label="Skipped" value={String(totals.skipped)} />
+    <div className="flex flex-col gap-4">
+        <div className="card grid grid-cols-4 gap-x-4 gap-y-5 p-5">
+        <Stat label="Adherence" value={rate === null ? "—" : `${rate}%`} />
+        <Stat label="Completed" value={String(totals.completed)} />
+        <Stat label="Missed" value={String(totals.missed)} />
+        <Stat label="Skipped" value={String(totals.skipped)} />
       </div>
 
       {calendarMonths.length > 0 && (
         <div className="flex flex-col gap-3">
-          <h3 className="text-sm font-medium">Historical Calendar</h3>
+          <h3 className="section-title">Calendar</h3>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {calendarMonths.map((month) => (
               <CalendarMonth
@@ -87,21 +88,21 @@ export default function PlanTab({ adherence, planCalendarData, timeRange, traini
         </div>
       )}
 
-      <div className="card p-4">
-        <h3 className="text-sm font-medium mb-4">Weekly Plan Follow-through</h3>
+      <div className="card p-5">
+        <h3 className="section-title mb-4">Sessions done each week</h3>
         {chartData.length === 0 || totals.planned === 0 ? (
           <p className="text-muted text-sm">No planned sessions for this period.</p>
         ) : (
           <div className="h-44">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1F1F1F" />
-                <XAxis dataKey="week" tick={{ fill: "#666", fontSize: 10 }} tickLine={false} />
-                <YAxis allowDecimals={false} tick={{ fill: "#666", fontSize: 10 }} tickLine={false} axisLine={false} />
+                <CartesianGrid {...CHART_GRID_PROPS} />
+                <XAxis dataKey="week" tick={CHART_TICK} tickLine={false} tickFormatter={formatChartDate} />
+                <YAxis allowDecimals={false} tick={CHART_TICK} tickLine={false} axisLine={false} />
                 <Tooltip {...CHART_TOOLTIP_PROPS} />
-                <Bar dataKey="completed" stackId="a" fill="var(--accent, #3B82F6)" radius={[2, 2, 0, 0]} />
-                <Bar dataKey="missed" stackId="a" fill="#ef4444" radius={[2, 2, 0, 0]} />
-                <Bar dataKey="pending" stackId="a" fill="#6b7280" radius={[2, 2, 0, 0]} />
+                <Bar maxBarSize={36} dataKey="completed" stackId="a" fill="var(--accent)" radius={[2, 2, 0, 0]} />
+                <Bar maxBarSize={36} dataKey="missed" stackId="a" fill="var(--bad)" radius={[2, 2, 0, 0]} />
+                <Bar maxBarSize={36} dataKey="pending" stackId="a" fill="rgba(255,255,255,0.2)" radius={[2, 2, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -109,50 +110,50 @@ export default function PlanTab({ adherence, planCalendarData, timeRange, traini
       </div>
 
       {volumeRecommendation && (
-        <div className="card p-4">
+        <div className="card p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-medium">Suggested Load This Week</h3>
-            <span className={`rounded-full border px-2.5 py-1 text-xs ${BAND_STYLES[volumeRecommendation.band].badge}`}>
+            <h3 className="section-title">Suggested load this week</h3>
+            <span className={`text-sm font-medium ${BAND_STYLES[volumeRecommendation.band].tone}`}>
               {BAND_STYLES[volumeRecommendation.band].label}
             </span>
           </div>
-          <div className="text-2xl font-semibold">
+          <div className="figure text-[2rem]">
             {volumeRecommendation.suggestedWeeklyTL}
-            <span className="ml-1 text-sm font-normal text-muted">TL</span>
+            <span className="figure-unit">TL</span>
           </div>
-          <p className="mt-1 text-xs text-white/40">
+          <p className="mt-1 text-xs text-faint">
             Recent baseline: {volumeRecommendation.baselineWeeklyTL} TL/week
           </p>
-          <p className="mt-2 text-sm text-white/60">{volumeRecommendation.rationale}</p>
+          <p className="mt-2 text-sm text-muted">{volumeRecommendation.rationale}</p>
         </div>
       )}
 
       {latest && currentWeekDays.length > 0 && (
-        <div className="card p-4">
+        <div className="card p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-medium">Current Week</h3>
-            <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs text-white/55">
+            <h3 className="section-title">This week</h3>
+            <span className="text-sm text-muted">
               {currentWeekLabel}
             </span>
           </div>
-          <div className="overflow-hidden rounded-lg border border-white/10">
+          <div className="-mx-5 -mb-5">
             {currentWeekDays.map((day, index) => {
               const isToday = day.date === todayStr;
 
               return (
                 <div
                   key={day.date}
-                  className={`grid grid-cols-[3.75rem_1fr] gap-3 px-3 py-3 text-sm sm:grid-cols-[4.75rem_1fr] ${
-                    index > 0 ? "border-t border-white/10" : ""
-                  } ${isToday ? "bg-[rgba(var(--accent-rgb),0.09)]" : "bg-white/[0.025]"}`}
+                  className={`grid grid-cols-[3.75rem_1fr] gap-3 px-5 py-3 text-sm ${
+                    index > 0 ? "border-t border-line" : ""
+                  } ${isToday ? "bg-fill" : ""}`}
                 >
                   <div className="pt-0.5">
-                    <div className={`font-medium ${isToday ? "text-accent" : "text-white/70"}`}>
+                    <div className={`font-medium ${isToday ? "text-white" : "text-muted"}`}>
                       {isToday ? "Today" : day.weekday}
                     </div>
-                    <div className="mt-1 text-xs text-white/35">{day.date.slice(5)}</div>
+                    <div className="mt-0.5 text-xs text-faint">{formatChartDate(day.date)}</div>
                   </div>
-                  <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="grid grid-cols-2 gap-3">
                     {day.workout ? <SlotCell item={day.workout} /> : <RestCell kind="Workout" />}
                     {day.cardio ? <SlotCell item={day.cardio} /> : <RestCell kind="Cardio" />}
                   </div>
@@ -176,27 +177,12 @@ interface PlanCalendarMonth {
   badge: string | null;
 }
 
-const STATUS_STYLES: Record<CurrentWeekSlot["status"], { shell: string; badge: string }> = {
-  completed: {
-    shell: "border-green-500/25 bg-green-500/[0.08]",
-    badge: "border-green-500/25 bg-green-500/[0.12] text-green-300",
-  },
-  swapped: {
-    shell: "border-blue-500/25 bg-blue-500/[0.08]",
-    badge: "border-blue-500/25 bg-blue-500/[0.12] text-blue-300",
-  },
-  missed: {
-    shell: "border-red-500/25 bg-red-500/[0.08]",
-    badge: "border-red-500/25 bg-red-500/[0.12] text-red-300",
-  },
-  skipped: {
-    shell: "border-white/10 bg-white/[0.03]",
-    badge: "border-white/10 bg-white/[0.04] text-white/40",
-  },
-  pending: {
-    shell: "border-white/10 bg-black/20",
-    badge: "border-white/10 bg-white/[0.04] text-white/45",
-  },
+const STATUS_TONES: Record<CurrentWeekSlot["status"], string> = {
+  completed: "text-good",
+  swapped: "text-soft",
+  missed: "text-bad",
+  skipped: "text-faint",
+  pending: "text-faint",
 };
 
 function groupSlotsByDay(slots: AdherenceWeek["slots"]) {
@@ -312,41 +298,19 @@ function buildPlanCalendarMonths(
 }
 
 function SlotCell({ item }: { item: CurrentWeekSlot }) {
-  const styles = STATUS_STYLES[item.status];
-  const kindLabel = item.slot.kind === "workout" ? "Workout" : "Cardio";
-  const showStatusBadge = item.status !== "skipped";
-
   return (
-    <div className={`min-h-14 rounded-md border px-3 py-2 ${styles.shell}`}>
-      <div className="flex flex-col gap-2 min-[420px]:flex-row min-[420px]:items-start min-[420px]:justify-between">
-        <div className="min-w-0">
-          <div className="text-[10px] font-medium uppercase tracking-[0.16em] text-white/35">{kindLabel}</div>
-          <div className="mt-1 truncate text-sm font-medium text-white/80">{item.slot.effective?.name ?? "Skipped"}</div>
-        </div>
-        {showStatusBadge && (
-          <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] capitalize ${styles.badge}`}>
-            {item.status}
-          </span>
-        )}
-      </div>
+    <div className="min-w-0">
+      <div className="truncate font-medium text-white">{item.slot.effective?.name ?? "Skipped"}</div>
+      <div className={`mt-0.5 text-xs capitalize ${STATUS_TONES[item.status]}`}>{item.status}</div>
     </div>
   );
 }
 
 function RestCell({ kind }: { kind: "Workout" | "Cardio" }) {
   return (
-    <div className="min-h-14 rounded-md border border-white/10 bg-white/[0.02] px-3 py-2">
-      <div className="text-[10px] font-medium uppercase tracking-[0.16em] text-white/25">{kind}</div>
-      <div className="mt-1 text-sm font-medium text-white/40">Rest</div>
-    </div>
-  );
-}
-
-function StatCard({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="card min-w-0 p-3 flex flex-col gap-1">
-      <span className="text-xs text-muted">{label}</span>
-      <span className="break-words text-base font-semibold leading-tight">{value}</span>
+    <div className="min-w-0">
+      <div className="text-faint">Rest</div>
+      <span className="sr-only">{kind}</span>
     </div>
   );
 }

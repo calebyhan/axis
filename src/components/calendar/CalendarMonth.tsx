@@ -1,7 +1,5 @@
 "use client";
 
-import type { CSSProperties } from "react";
-
 interface Props {
   year: number;
   month: number;
@@ -28,72 +26,48 @@ export function CalendarMonth({ year, month, activeDays, badge, today = new Date
   const monthLabel = firstDay.toLocaleString("default", { month: "long", year: "numeric" });
 
   return (
-    <div className="card p-5">
-      <div className="flex items-center justify-between mb-3">
-        <span className="text-sm font-medium tracking-normal">{monthLabel}</span>
-        {badge && (
-          <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs text-accent font-medium">
-            {badge}
-          </span>
-        )}
+    <section className="card p-5" aria-label={monthLabel}>
+      <div className="mb-4 flex items-baseline justify-between gap-4">
+        <h2 className="section-title">{monthLabel}</h2>
+        {badge && <span className="text-sm text-muted">{badge}</span>}
       </div>
 
-      <div className="grid grid-cols-7 gap-1.5 mb-1.5">
+      <div className="mb-1 grid grid-cols-7 gap-1" aria-hidden="true">
         {DAY_LABELS.map((l, i) => (
-          <div key={i} className="text-center text-[10px] text-white/35">
+          <div key={i} className="text-center text-xs text-faint">
             {l}
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-7 gap-1.5">
+      <div className="grid grid-cols-7 gap-1">
         {cells.map((day, cellIdx) => {
           if (day === null) return <div key={`empty-${year}-${month}-${cellIdx}`} />;
           const key = dateKey(year, month, day);
           const isToday = year === today.getFullYear() && month === today.getMonth() && day === today.getDate();
           const count = activeDays.get(key) ?? 0;
-          let cellClass: string;
-          let cellStyle: CSSProperties | undefined;
-          let numberClass = "";
-
-          if (count >= 2) {
-            cellClass = "border text-white";
-            cellStyle = {
-              borderColor: "rgba(var(--accent-rgb), 0.95)",
-              backgroundColor: "rgba(var(--accent-rgb), 0.22)",
-              boxShadow: "0 0 0 1px rgba(var(--accent-rgb), 0.18) inset",
-            };
-          } else if (count === 1) {
-            cellClass = "border text-white";
-            cellStyle = {
-              borderColor: "rgba(var(--accent-rgb), 0.5)",
-              backgroundColor: "rgba(var(--accent-rgb), 0.08)",
-            };
-          } else if (isToday) {
-            cellClass = "border border-white/12 bg-white/[0.04] text-white";
-          } else {
-            cellClass = "text-white/45";
-          }
-
-          if (isToday) {
-            numberClass = "text-[#F6D365]";
-            cellStyle = {
-              ...cellStyle,
-              boxShadow: [cellStyle?.boxShadow, "0 0 0 1px rgba(246, 211, 101, 0.45) inset"].filter(Boolean).join(", "),
-            };
-          }
+          const tone =
+            count >= 2
+              ? "bg-accent text-[var(--on-accent)]"
+              : count === 1
+                ? "bg-[rgba(var(--accent-rgb),0.3)] text-white"
+                : isToday
+                  ? "text-white"
+                  : "text-faint";
 
           return (
             <div
               key={key}
-              style={cellStyle}
-              className={`aspect-square flex items-center justify-center rounded-xl text-[10px] font-medium transition-colors ${cellClass}`}
+              aria-current={isToday ? "date" : undefined}
+              className={`figure flex h-10 items-center justify-center rounded-lg text-base ${tone} ${
+                isToday ? "ring-2 ring-inset ring-white" : ""
+              }`}
             >
-              <span className={numberClass}>{day}</span>
+              {day}
             </div>
           );
         })}
       </div>
-    </div>
+    </section>
   );
 }
