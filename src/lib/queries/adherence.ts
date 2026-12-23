@@ -1,8 +1,9 @@
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
 import { buildPlannedSlots, localDateStr, startOfWeek, WORKOUT_REST_DAY_TYPE, type PlannedSlot } from "@/lib/planner";
 import { deriveAdherence, type AdherenceWeek } from "@/lib/adherence";
-import { getUserTimeZone } from "@/lib/queries/profile";
+import { getAuthUser, getUserTimeZone } from "@/lib/queries/profile";
 import { addDateKeyDays, dateKeyToLocalDate, startOfWeekDateKey, zonedDateKey, zonedDateTimeToUtc } from "@/lib/time-zone";
 import { getStatsRangeBounds, type TimeRange } from "@/lib/stats-ranges";
 import type { CalendarDatePlan } from "@/lib/calendar";
@@ -66,14 +67,14 @@ function normalizeScheduleRows(rows: unknown): WeeklyScheduleRow[] {
   });
 }
 
-const getBasePlannerData = cache(async function getBasePlannerData() {
+export const getBasePlannerData = cache(async function getBasePlannerData() {
   const supabase = await createClient();
   const [scheduleRes, dayTypesRes] = await Promise.all([
     supabase
       .from("weekly_schedule")
       .select("*, day_type:day_types!weekly_schedule_day_type_id_fkey(*), cardio_day_type:day_types!weekly_schedule_cardio_day_type_id_fkey(*)")
       .eq("active", true),
-    supabase.from("day_types").select("*"),
+    supabase.from("day_types").select("*").order("name"),
   ]);
 
   if (scheduleRes.error) console.error("[query] adherence schedule failed", scheduleRes.error.message);
@@ -82,6 +83,7 @@ const getBasePlannerData = cache(async function getBasePlannerData() {
   const dayTypes = (dayTypesRes.data ?? []) as DayType[];
   return {
     schedule: normalizeScheduleRows(scheduleRes.data),
+    dayTypes,
     dayTypeMap: new Map(dayTypes.map((dayType) => [dayType.id, dayType])),
   };
 });
@@ -130,92 +132,81 @@ function plannedSlotToSnapshotInsert(slot: PlannedSlot, userId: string, weekStar
   };
 }
 
-// Fetches (and lazily backfills) frozen per-date planned_slots snapshots covering
-// [start, end]. Past weeks are backfilled once from whatever the weekly schedule is
-// at first-view time and never regenerated, so later schedule edits don't retroactively
-// change history. Only the current/future week is always recomputed from the live schedule.
+// Fetches (and lazily backfills) frozen per-date planned_slots snapshots for every week touching
+// [start, end], plus the schedule overrides for those weeks. Past weeks are backfilled once from
+// whatever the weekly schedule is at first-view time and never regenerated, so later schedule edits
+// don't retroactively change history. Schedule and override edits delete the affected current and
+// future rows, and the next read here fills them back in.
 export async function getPlannedSlotSnapshotsInRange(
   start: Date,
   end: Date,
   timeZone: string
-): Promise<{ snapshots: PlannedSlotSnapshot[]; dayTypeMap: Map<string, DayType> }> {
-  const supabase = await createClient();
-  const [{ data: { user } }, { schedule, dayTypeMap }] = await Promise.all([
-    supabase.auth.getUser(),
-    getBasePlannerData(),
-  ]);
-  if (!user) return { snapshots: [], dayTypeMap: new Map() };
-
-  const todayKey = zonedDateKey(new Date(), timeZone);
-  const currentWeekStart = startOfWeekDateKey(todayKey);
+): Promise<{ snapshots: PlannedSlotSnapshot[]; dayTypeMap: Map<string, DayType>; overrides: ScheduleOverride[] }> {
   const weekStarts = weekStartsBetween(start, end);
-  const weekStartStrings = weekStarts.map(localDateStr);
-
-  if (weekStarts.length === 0) return { snapshots: [], dayTypeMap };
-
-  const rangeStart = weekStarts[0];
-  const rangeEnd = weekStarts[weekStarts.length - 1];
-
-  const { data: existing, error: existingError } = await supabase
-    .from("planned_slots")
-    .select("*")
-    .gte("week_start", localDateStr(rangeStart))
-    .lte("week_start", localDateStr(rangeEnd));
-
-  if (existingError) console.error("[query] planned slot snapshots failed", existingError.message);
-
-  const existingSnapshots = (existing ?? []) as PlannedSlotSnapshot[];
-  const existingWeeks = new Set(existingSnapshots.map((row) => row.week_start));
-  const weeksToBackfill = weekStarts.filter((weekStart) => {
-    const weekStartStr = localDateStr(weekStart);
-    return weekStartStr >= currentWeekStart || !existingWeeks.has(weekStartStr);
-  });
-
-  if (weeksToBackfill.length > 0 && schedule.length > 0) {
-    const firstBackfill = weeksToBackfill[0];
-    const lastBackfill = new Date(weeksToBackfill[weeksToBackfill.length - 1]);
-    lastBackfill.setDate(lastBackfill.getDate() + 6);
-
-    const { data: overrides, error: overridesError } = await supabase
-      .from("schedule_overrides")
-      .select("*")
-      .gte("date", localDateStr(firstBackfill))
-      .lte("date", localDateStr(lastBackfill));
-
-    if (overridesError) console.error("[query] planned slot override fetch failed", overridesError.message);
-
-    const allOverrides = (overrides ?? []) as ScheduleOverride[];
-    const inserts = weeksToBackfill.flatMap((weekStart) => {
-      const weekStartStr = localDateStr(weekStart);
-      const weekEnd = new Date(weekStart);
-      weekEnd.setDate(weekEnd.getDate() + 6);
-      const weekEndStr = localDateStr(weekEnd);
-      return buildPlannedSlots(
-        schedule,
-        allOverrides.filter((override) => override.date >= weekStartStr && override.date <= weekEndStr),
-        weekStart,
-        dayTypeMap
-      ).map((slot) => plannedSlotToSnapshotInsert(slot, user.id, weekStartStr));
-    });
-
-    if (inserts.length > 0) {
-      const { error: insertError } = await supabase
-        .from("planned_slots")
-        .upsert(inserts, { onConflict: "user_id,date,slot", ignoreDuplicates: true });
-      if (insertError) console.error("[query] planned slot snapshot insert failed", insertError.message);
-    }
+  if (weekStarts.length === 0) {
+    return { snapshots: [], dayTypeMap: (await getBasePlannerData()).dayTypeMap, overrides: [] };
   }
 
-  const { data: refreshed, error: refreshedError } = await supabase
-    .from("planned_slots")
-    .select("*")
-    .in("week_start", weekStartStrings);
+  const firstWeekStart = localDateStr(weekStarts[0]);
+  const lastWeekStart = localDateStr(weekStarts[weekStarts.length - 1]);
+  const supabase = await createClient();
+  const readSnapshots = () => fetchAllRows(() =>
+    supabase
+      .from("planned_slots")
+      .select("*")
+      .gte("week_start", firstWeekStart)
+      .lte("week_start", lastWeekStart)
+      .order("id")
+  );
 
-  if (refreshedError) console.error("[query] planned slot snapshot refresh failed", refreshedError.message);
+  const [user, { schedule, dayTypeMap }, existingRes, overridesRes] = await Promise.all([
+    getAuthUser(),
+    getBasePlannerData(),
+    readSnapshots(),
+    fetchAllRows(() =>
+      supabase
+        .from("schedule_overrides")
+        .select("*")
+        .gte("date", firstWeekStart)
+        .lte("date", addDateKeyDays(lastWeekStart, 6))
+        .order("id")
+    ),
+  ]);
+  if (!user) return { snapshots: [], dayTypeMap: new Map(), overrides: [] };
+
+  if (existingRes.error) console.error("[query] planned slot snapshots failed", existingRes.error.message);
+  if (overridesRes.error) console.error("[query] planned slot override fetch failed", overridesRes.error.message);
+
+  const existing = (existingRes.data ?? []) as PlannedSlotSnapshot[];
+  const overrides = (overridesRes.data ?? []) as ScheduleOverride[];
+  // Snapshots are permanent for past weeks, so never write them from a read that failed.
+  if (existingRes.error || overridesRes.error) return { snapshots: existing, dayTypeMap, overrides };
+
+  const currentWeekStart = startOfWeekDateKey(zonedDateKey(new Date(), timeZone));
+  const existingWeeks = new Set(existing.map((row) => row.week_start));
+  const existingSlots = new Set(existing.map((row) => `${row.date}:${row.slot}`));
+  const missing = weekStarts.flatMap((weekStart) => {
+    const weekStartStr = localDateStr(weekStart);
+    if (weekStartStr < currentWeekStart && existingWeeks.has(weekStartStr)) return [];
+    return buildPlannedSlots(schedule, overrides, weekStart, dayTypeMap)
+      .filter((slot) => !existingSlots.has(`${slot.date}:${slot.kind}`))
+      .map((slot) => plannedSlotToSnapshotInsert(slot, user.id, weekStartStr));
+  });
+  if (missing.length === 0) return { snapshots: existing, dayTypeMap, overrides };
+
+  const { error: insertError } = await supabase
+    .from("planned_slots")
+    .upsert(missing, { onConflict: "user_id,date,slot", ignoreDuplicates: true });
+  if (insertError) console.error("[query] planned slot snapshot insert failed", insertError.message);
+
+  // Read back rather than merging locally: another request may have filled some of these first.
+  const refreshed = await readSnapshots();
+  if (refreshed.error) console.error("[query] planned slot snapshot refresh failed", refreshed.error.message);
 
   return {
-    snapshots: (refreshed ?? existingSnapshots) as PlannedSlotSnapshot[],
+    snapshots: (refreshed.data ?? existing) as PlannedSlotSnapshot[],
     dayTypeMap,
+    overrides,
   };
 }
 
@@ -251,8 +242,7 @@ async function ensurePlannedSlotSnapshots(range: TimeRange, timeZone: string): P
   visibleStart: Date;
   weekStarts: Date[];
 }> {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   const todayKey = zonedDateKey(new Date(), timeZone);
   const visibleStart = getVisibleStart(range, user?.created_at, timeZone);
   const start = dateKeyToLocalDate(startOfWeekDateKey(localDateStr(visibleStart)));
@@ -271,6 +261,31 @@ async function ensurePlannedSlotSnapshots(range: TimeRange, timeZone: string): P
   };
 }
 
+/** Adherence for one week, counting only slots and activities on or after `visibleStart`. */
+export function deriveAdherenceWeek({ weekStart, visibleStart, snapshots, dayTypeMap, activities, now, timeZone }: {
+  weekStart: string;
+  visibleStart: string;
+  snapshots: PlannedSlotSnapshot[];
+  dayTypeMap: Map<string, DayType>;
+  activities: Activity[];
+  now: Date;
+  timeZone: string;
+}): AdherenceWeek {
+  const weekEnd = addDateKeyDays(weekStart, 6);
+  const slots = snapshots
+    .filter((snapshot) => snapshot.week_start === weekStart && snapshot.date >= visibleStart)
+    .sort((a, b) => a.day_of_week - b.day_of_week || a.slot.localeCompare(b.slot))
+    .flatMap((snapshot) => {
+      const slot = snapshotToPlannedSlot(snapshot, dayTypeMap);
+      return slot ? [slot] : [];
+    });
+  const weekActivities = activities.filter((activity) => {
+    const date = zonedDateKey(activity.start_time, timeZone);
+    return date >= visibleStart && date >= weekStart && date <= weekEnd;
+  });
+  return { ...deriveAdherence(slots, weekActivities, now, timeZone), weekStart };
+}
+
 export async function getAdherenceHistory(range: TimeRange): Promise<AdherenceWeek[]> {
   const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
   const now = new Date();
@@ -283,34 +298,20 @@ export async function getAdherenceHistory(range: TimeRange): Promise<AdherenceWe
 
   if (weekStarts.length === 0) return [];
 
-  const activitiesRes = await supabase
+  const activitiesRes = await fetchAllRows(() => supabase
     .from("activities")
     .select("id, user_id, strava_activity_id, type, day_type_id, start_time, duration, source, distance, avg_heartrate, max_heartrate, suffer_score, calories, elevation_gain, avg_pace, tags, notes, name, summary_polyline, splits, best_efforts, avg_cadence, avg_watts, elapsed_time, max_speed, average_temp")
     .gte("start_time", zonedDateTimeToUtc(visibleStartStr, timeZone).toISOString())
-    .lt("start_time", zonedDateTimeToUtc(endExclusiveKey, timeZone).toISOString());
+    .lt("start_time", zonedDateTimeToUtc(endExclusiveKey, timeZone).toISOString())
+    .order("id"));
 
   if (activitiesRes.error) console.error("[query] adherence activities failed", activitiesRes.error.message);
 
   const activities = (activitiesRes.data ?? []) as unknown as Activity[];
 
-  return weekStarts.map((weekStart) => {
-    const weekEnd = new Date(weekStart);
-    weekEnd.setDate(weekEnd.getDate() + 6);
-    const weekStartStr = localDateStr(weekStart);
-    const weekEndStr = localDateStr(weekEnd);
-    const slots = snapshots
-      .filter((snapshot) => snapshot.week_start === weekStartStr)
-      .sort((a, b) => a.day_of_week - b.day_of_week || a.slot.localeCompare(b.slot))
-      .flatMap((snapshot) => {
-        const slot = snapshotToPlannedSlot(snapshot, dayTypeMap);
-        return slot ? [slot] : [];
-      });
-    const weekActivities = activities.filter((activity) => {
-      const date = zonedDateKey(activity.start_time, timeZone);
-      return date >= visibleStartStr && date >= weekStartStr && date <= weekEndStr;
-    });
-    return { ...deriveAdherence(slots, weekActivities, now, timeZone), weekStart: weekStartStr };
-  });
+  return weekStarts.map((weekStart) =>
+    deriveAdherenceWeek({ weekStart: localDateStr(weekStart), visibleStart: visibleStartStr, snapshots, dayTypeMap, activities, now, timeZone })
+  );
 }
 
 export async function getCurrentWeekAdherence(): Promise<AdherenceWeek> {

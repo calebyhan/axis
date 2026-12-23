@@ -62,7 +62,7 @@ Snapshots capture:
 - `is_overridden`: whether a date-specific override changed the slot.
 - `is_skipped`: whether the effective plan is an intentional skip.
 
-Current and future weeks are refreshed when needed. Past weeks stay stable, so old adherence reports do not change when the user edits the current schedule.
+Schedule and override edits delete the affected current and future rows, and the next page that reads them fills in whatever is missing. Reads write nothing when every slot is already stored. Past weeks stay stable, so old adherence reports do not change when the user edits the current schedule.
 
 ---
 

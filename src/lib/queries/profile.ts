@@ -4,14 +4,15 @@ import { createClient } from "@/lib/supabase/server";
 import { DEFAULT_TIME_ZONE, TIME_ZONE_COOKIE, normalizeTimeZone } from "@/lib/time-zone";
 import type { AccentColor, Units } from "@/types";
 
-const getCachedAuthUser = cache(async () => {
+/** The signed-in user, looked up at most once per page render. */
+export const getAuthUser = cache(async () => {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   return user;
 });
 
 const getCachedProfile = cache(async () => {
-  const user = await getCachedAuthUser();
+  const user = await getAuthUser();
   if (!user) return null;
 
   const supabase = await createClient();
@@ -24,7 +25,7 @@ const getCachedProfile = cache(async () => {
 });
 
 const getCachedNotificationPreferences = cache(async () => {
-  const user = await getCachedAuthUser();
+  const user = await getAuthUser();
   if (!user) return null;
 
   const supabase = await createClient();
@@ -64,7 +65,7 @@ export async function getUserDisplayName(): Promise<string> {
     return profile.display_name.trim();
   }
 
-  const user = await getCachedAuthUser();
+  const user = await getAuthUser();
   if (!user) return "there";
 
   const metadata = user.user_metadata ?? {};

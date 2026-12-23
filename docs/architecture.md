@@ -79,6 +79,12 @@ Scheduled notifications are deduped by type and date/week. Repeated manual cron 
 
 ---
 
+## Dashboard Data
+
+`getDashboardData()` in `src/lib/queries/dashboard.ts` reads each table once, for the widest range any card needs, and derives every card from those rows. When adding a card, derive it from the existing rows or widen a query instead of adding another. `src/lib/__tests__/dashboard-data.test.ts` fails if a table is read twice in one load.
+
+---
+
 ## Navigation Structure
 
 | Route | Purpose |

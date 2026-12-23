@@ -1,9 +1,19 @@
-import { createClient } from "@/lib/supabase/server";
+import { matchChecklist } from "@/lib/checklist";
+import { buildActivityStreak, type CalendarActivity } from "@/lib/calendar";
 import { addMuscleTagSets, muscleTagSummaries } from "@/lib/muscle-tags";
-import { getUserTimeZone } from "@/lib/queries/profile";
+import {
+  deriveAdherenceWeek,
+  getBasePlannerData,
+  getPlannedSlotSnapshotsInRange,
+  getVisibleStart,
+  snapshotsToDatePlans,
+} from "@/lib/queries/adherence";
+import { getAuthUser, getUserDisplayName, getUserTimeZone, getUserUnits } from "@/lib/queries/profile";
+import { computeStrengthBalance, strengthInputsFromExerciseSets, type StrengthBalanceSummary, type StrengthSetDescriptor } from "@/lib/strength-balance";
+import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
+import { createClient } from "@/lib/supabase/server";
 import {
   addDateKeyDays,
-  dateKeyRangeUtc,
   dateKeyToLocalDate,
   formatZonedDate,
   monthStartDateKey,
@@ -11,14 +21,26 @@ import {
   zonedDateKey,
   zonedDateTimeToUtc,
 } from "@/lib/time-zone";
-import { buildActivityStreak, type CalendarActivity, type CalendarDatePlan } from "@/lib/calendar";
-import { getPlannedSlotSnapshotsInRange, snapshotsToDatePlans } from "@/lib/queries/adherence";
-import { computeStrengthBalance, strengthInputsFromExerciseSets, type StrengthBalanceSummary, type StrengthSetDescriptor } from "@/lib/strength-balance";
-import type { MovementPattern, MuscleGroup, MuscleHeatmapDetails, MuscleTag } from "@/types";
+import { localDateStr } from "@/lib/planner";
+import type { Activity, MovementPattern, MuscleGroup, MuscleHeatmapDetails, MuscleTag } from "@/types";
 
-// Returns "YYYY-MM-DD" in local time — avoids UTC drift for date-only columns
-function localDateStr(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+/** Longest streak shown, and so how far back the dashboard reads. Covers every other card too. */
+const STREAK_DAYS = 120;
+const WEIGHT_HISTORY_DAYS = 30;
+
+type DashboardActivity = Pick<Activity, "id" | "type" | "start_time" | "day_type_id" | "distance">;
+
+interface WeekSet {
+  exercise_id: string;
+  reps: number;
+  weight: number;
+  exercise: unknown;
+  activities: unknown;
+}
+
+interface WeightReading {
+  date: string;
+  body_weight: number;
 }
 
 function normalizeRelation<T>(raw: unknown): T | null {
@@ -38,100 +60,41 @@ function weeklyDateLabel(startTime: string, timeZone: string): string {
   });
 }
 
-export async function getWeeklyStats() {
-  const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
-  const todayKey = zonedDateKey(new Date(), timeZone);
-  const weekStartDate = startOfWeekDateKey(todayKey);
-  const weekStart = zonedDateTimeToUtc(weekStartDate, timeZone).toISOString();
-  const weekStartDateObj = dateKeyToLocalDate(weekStartDate);
-
-  const [
-    { data: activities, error: activitiesError },
-    { data: sets, error: setsError },
-  ] = await Promise.all([
-    supabase
-      .from("activities")
-      .select("type, distance, duration")
-      .gte("start_time", weekStart),
-    supabase
-      .from("session_sets")
-      .select("reps, weight, activities!inner(start_time)")
-      .gte("activities.start_time", weekStart),
-  ]);
-
-  if (activitiesError) console.error("[query] getWeeklyStats activities failed", activitiesError.message);
-  if (setsError) console.error("[query] getWeeklyStats sets failed", setsError.message);
-
-  const runDistance = (activities ?? [])
-    .filter((a) => a.type === "run" || a.type === "manual_run")
-    .reduce((sum, a) => sum + (a.distance ?? 0), 0) / 1000;
-
-  const sessionCount = (activities ?? []).filter(
-    (a) => a.type === "workout" || a.type === "run" || a.type === "manual_run"
-  ).length;
-
-  const totalVolume = (sets ?? []).reduce(
-    (sum, s) => sum + s.reps * s.weight,
-    0
-  );
-
-  const lastWeekStart = new Date(weekStartDateObj);
-  lastWeekStart.setDate(lastWeekStart.getDate() - 7);
-  const lastWeekStartDate = localDateStr(lastWeekStart);
-
-  const [{ data: thisWeekWeights, error: twError }, { data: lastWeekWeights, error: lwError }] = await Promise.all([
-    supabase
-      .from("daily_checkins")
-      .select("body_weight")
-      .gte("date", weekStartDate),
-    supabase
-      .from("daily_checkins")
-      .select("body_weight")
-      .gte("date", lastWeekStartDate)
-      .lt("date", weekStartDate),
-  ]);
-
-  if (twError) console.error("[query] getWeeklyStats this-week weight failed", twError.message);
-  if (lwError) console.error("[query] getWeeklyStats last-week weight failed", lwError.message);
-
-  const avg = (rows: { body_weight: number }[] | null) => {
-    if (!rows || rows.length === 0) return null;
-    return rows.reduce((s, r) => s + r.body_weight, 0) / rows.length;
-  };
-
-  const thisAvg = avg(thisWeekWeights);
-  const lastAvg = avg(lastWeekWeights);
-  const weightDelta = thisAvg !== null && lastAvg !== null ? thisAvg - lastAvg : null;
-
-  return { runDistance, sessionCount, totalVolume, weightDelta };
+function averageWeight(rows: WeightReading[]): number | null {
+  if (rows.length === 0) return null;
+  return rows.reduce((sum, row) => sum + row.body_weight, 0) / rows.length;
 }
 
-export async function getWeeklyMuscleCoverageSummary(): Promise<{
+function weeklyStats(weekActivities: DashboardActivity[], sets: WeekSet[], weights: WeightReading[], weekStart: string) {
+  const runs = weekActivities.filter((a) => a.type === "run" || a.type === "manual_run");
+  const workouts = weekActivities.filter((a) => a.type === "workout");
+  const lastWeekStart = addDateKeyDays(weekStart, -7);
+  const thisAvg = averageWeight(weights.filter((row) => row.date >= weekStart));
+  const lastAvg = averageWeight(weights.filter((row) => row.date >= lastWeekStart && row.date < weekStart));
+
+  return {
+    runDistance: runs.reduce((sum, a) => sum + (a.distance ?? 0), 0) / 1000,
+    sessionCount: runs.length + workouts.length,
+    totalVolume: sets.reduce((sum, s) => sum + s.reps * s.weight, 0),
+    weightDelta: thisAvg !== null && lastAvg !== null ? thisAvg - lastAvg : null,
+  };
+}
+
+function muscleCoverageSummary(sets: WeekSet[], timeZone: string): {
   coverage: Partial<Record<MuscleGroup, number>>;
   details: MuscleHeatmapDetails;
   totalSets: number;
   strengthBalance: StrengthBalanceSummary;
-}> {
-  const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
-  const weekStartKey = startOfWeekDateKey(zonedDateKey(new Date(), timeZone));
-  const weekStart = zonedDateTimeToUtc(weekStartKey, timeZone).toISOString();
-
-  const { data: sets, error } = await supabase
-    .from("session_sets")
-    .select("exercise_id, exercise:exercises(name, primary_muscles, secondary_muscles, muscle_tags, movement_pattern), activities!inner(start_time, name)")
-    .gte("activities.start_time", weekStart);
-
-  if (error) console.error("[query] getWeeklyMuscleCoverage failed", error.message);
-
+} {
   const coverage: Partial<Record<MuscleGroup, number>> = {};
   const detailBuckets: Partial<Record<MuscleGroup, Map<string, { label: string; count: number; sortTime: number }>>> = {};
   const tagBuckets: Partial<Record<MuscleGroup, Map<MuscleTag, number>>> = {};
-  const totalSets = sets?.length ?? 0;
+  const totalSets = sets.length;
   const balanceRows: StrengthSetDescriptor[] = [];
 
-  for (const set of sets ?? []) {
+  for (const set of sets) {
     const exercise = normalizeRelation<{ name: string | null; primary_muscles: MuscleGroup[]; secondary_muscles: MuscleGroup[]; muscle_tags?: string[]; movement_pattern: MovementPattern }>(set.exercise);
-    const activity = normalizeRelation<{ start_time: string; name: string | null }>((set as { activities?: unknown }).activities);
+    const activity = normalizeRelation<{ start_time: string }>(set.activities);
     if (!exercise) continue;
     balanceRows.push({
       exerciseId: set.exercise_id,
@@ -185,121 +148,117 @@ export async function getWeeklyMuscleCoverageSummary(): Promise<{
   };
 }
 
-async function getWeeklyMuscleCoverage(): Promise<Partial<Record<MuscleGroup, number>>> {
-  return (await getWeeklyMuscleCoverageSummary()).coverage;
-}
+/**
+ * Everything the dashboard shows. The cards overlap heavily, so each table is read once for the
+ * widest range any card needs, and every card is derived from those rows.
+ */
+export async function getDashboardData() {
+  const now = new Date();
+  const timeZone = await getUserTimeZone();
+  const todayKey = zonedDateKey(now, timeZone);
+  const weekStart = startOfWeekDateKey(todayKey);
+  const weekEnd = addDateKeyDays(weekStart, 6);
+  const monthStart = monthStartDateKey(todayKey);
+  const windowStart = addDateKeyDays(todayKey, 1 - STREAK_DAYS);
+  const weekStartInstant = zonedDateTimeToUtc(weekStart, timeZone).toISOString();
 
-export async function getBodyWeightHistory(days = 30) {
-  const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
-  const sinceKey = addDateKeyDays(zonedDateKey(new Date(), timeZone), -days);
-
-  const { data, error } = await supabase
-    .from("daily_checkins")
-    .select("date, body_weight")
-    .gte("date", sinceKey)
-    .order("date", { ascending: true });
-
-  if (error) console.error("[query] getBodyWeightHistory failed", error.message);
-  return data ?? [];
-}
-
-export async function getActivityStreak() {
-  const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
-  const todayKey = zonedDateKey(new Date(), timeZone);
-  const streakStartKey = addDateKeyDays(todayKey, -119);
-  const activityRange = dateKeyRangeUtc(streakStartKey, addDateKeyDays(todayKey, 1), timeZone);
-  const [{ data, error }, { snapshots, dayTypeMap }] = await Promise.all([
+  const supabase = await createClient();
+  const [user, units, displayName, { schedule, dayTypes }, plan, activitiesRes, setsRes, weightsRes, aiSummaryRes] = await Promise.all([
+    getAuthUser(),
+    getUserUnits(),
+    getUserDisplayName(),
+    getBasePlannerData(),
+    getPlannedSlotSnapshotsInRange(dateKeyToLocalDate(windowStart), dateKeyToLocalDate(todayKey), timeZone),
+    fetchAllRows(() =>
+      supabase
+        .from("activities")
+        .select("id, type, start_time, day_type_id, distance")
+        .gte("start_time", zonedDateTimeToUtc(windowStart, timeZone).toISOString())
+        .order("start_time", { ascending: false })
+        .order("id")
+    ),
+    fetchAllRows(() =>
+      supabase
+        .from("session_sets")
+        .select("exercise_id, reps, weight, exercise:exercises(name, primary_muscles, secondary_muscles, muscle_tags, movement_pattern), activities!inner(start_time)")
+        .gte("activities.start_time", weekStartInstant)
+        .order("id")
+    ),
     supabase
-      .from("activities")
-      .select("start_time, type")
-      .gte("start_time", activityRange.start.toISOString())
-      .lt("start_time", activityRange.end.toISOString())
-      .order("start_time", { ascending: false }),
-    getPlannedSlotSnapshotsInRange(dateKeyToLocalDate(streakStartKey), dateKeyToLocalDate(todayKey), timeZone),
+      .from("daily_checkins")
+      .select("date, body_weight")
+      .gte("date", addDateKeyDays(todayKey, -WEIGHT_HISTORY_DAYS))
+      .order("date", { ascending: true }),
+    getAuthUser().then((signedIn) =>
+      signedIn
+        ? supabase
+            .from("ai_summaries")
+            .select("content, generated_at")
+            .eq("user_id", signedIn.id)
+            .eq("summary_type", "weekly")
+            .eq("subject_id", weekStart)
+            .maybeSingle()
+        : null
+    ),
   ]);
 
-  if (error) console.error("[query] getActivityStreak failed", error.message);
+  if (activitiesRes.error) console.error("[query] dashboard activities failed", activitiesRes.error.message);
+  if (setsRes.error) console.error("[query] dashboard sets failed", setsRes.error.message);
+  if (weightsRes.error) console.error("[query] dashboard weights failed", weightsRes.error.message);
+  if (aiSummaryRes?.error) console.error("[query] dashboard AI summary failed", aiSummaryRes.error.message);
 
-  const activities: CalendarActivity[] = ((data ?? []) as { start_time: string; type: string }[]).map((activity) => ({
+  // Date keys compare in the user's time zone, so these cutoffs match the calendar days shown.
+  const activities = ((activitiesRes.data ?? []) as DashboardActivity[]).map((activity) => ({
     ...activity,
     date: zonedDateKey(activity.start_time, timeZone),
   }));
+  const weekActivities = activities.filter((activity) => activity.date >= weekStart);
+  // The planning helpers take full activities but only read the columns selected above.
+  const plannedWeekActivities = weekActivities.filter((activity) => activity.date <= weekEnd) as unknown as Activity[];
+  const toCalendar = ({ start_time, type, date }: (typeof activities)[number]): CalendarActivity => ({ start_time, type, date });
 
-  return buildActivityStreak(
-    activities,
-    snapshotsToDatePlans(snapshots, dayTypeMap),
-    dateKeyToLocalDate(todayKey)
-  );
-}
-
-export async function getMonthActiveDays(): Promise<{
-  activities: CalendarActivity[];
-  datePlans: CalendarDatePlan[];
-  todayKey: string;
-}> {
-  const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
-  const todayStr = zonedDateKey(new Date(), timeZone);
-  const monthStartStr = monthStartDateKey(todayStr);
-  const monthStart = zonedDateTimeToUtc(monthStartStr, timeZone);
-
-  const [{ data, error }, { snapshots, dayTypeMap }] = await Promise.all([
-    supabase
-      .from("activities")
-      .select("start_time, type")
-      .gte("start_time", monthStart.toISOString()),
-    getPlannedSlotSnapshotsInRange(dateKeyToLocalDate(monthStartStr), dateKeyToLocalDate(todayStr), timeZone),
-  ]);
-
-  if (error) console.error("[query] getMonthActiveDays failed", error.message);
-
-  const activities: CalendarActivity[] = (data ?? []).map((activity) => ({
-    ...activity,
-    date: zonedDateKey(activity.start_time, timeZone),
-  }));
-
-  return { activities, datePlans: snapshotsToDatePlans(snapshots, dayTypeMap), todayKey: todayStr };
-}
-
-export async function getWeekChecklistData() {
-  const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
-  const todayKey = zonedDateKey(new Date(), timeZone);
-  const weekStartStr = startOfWeekDateKey(todayKey);
-  const weekStart = dateKeyToLocalDate(weekStartStr);
-  const weekEndStr = addDateKeyDays(weekStartStr, 6);
-  const activityRange = dateKeyRangeUtc(weekStartStr, addDateKeyDays(weekStartStr, 7), timeZone);
-
-  const [scheduleRes, activitiesRes, overridesRes, dayTypesRes] = await Promise.all([
-    supabase
-      .from("weekly_schedule")
-      .select("*, day_type:day_types!weekly_schedule_day_type_id_fkey(*), cardio_day_type:day_types!weekly_schedule_cardio_day_type_id_fkey(*)")
-      .eq("active", true),
-    supabase
-      .from("activities")
-      .select("id, type, start_time, day_type_id")
-      .gte("start_time", activityRange.start.toISOString())
-      .lt("start_time", activityRange.end.toISOString()),
-    supabase
-      .from("schedule_overrides")
-      .select("*")
-      .gte("date", weekStartStr)
-      .lte("date", weekEndStr),
-    supabase
-      .from("day_types")
-      .select("*")
-      .order("name"),
-  ]);
-
-  if (scheduleRes.error) console.error("[query] getWeekChecklistData schedule failed", scheduleRes.error.message);
-  if (activitiesRes.error) console.error("[query] getWeekChecklistData activities failed", activitiesRes.error.message);
-  if (overridesRes.error) console.error("[query] getWeekChecklistData overrides failed", overridesRes.error.message);
-  if (dayTypesRes.error) console.error("[query] getWeekChecklistData dayTypes failed", dayTypesRes.error.message);
+  const sets = (setsRes.data ?? []) as WeekSet[];
+  const bodyWeight = (weightsRes.data ?? []) as WeightReading[];
+  const { snapshots, dayTypeMap, overrides } = plan;
+  const calendarWeekStart = startOfWeekDateKey(monthStart);
 
   return {
-    schedule: scheduleRes.data ?? [],
-    activities: activitiesRes.data ?? [],
-    overrides: overridesRes.data ?? [],
-    dayTypes: dayTypesRes.data ?? [],
-    weekStart,
+    timeZone,
     todayKey,
+    weekStart,
+    units,
+    displayName,
+    dayTypes,
+    bodyWeight,
+    weeklyStats: weeklyStats(weekActivities, sets, bodyWeight, weekStart),
+    muscleCoverage: muscleCoverageSummary(sets, timeZone),
+    streak: buildActivityStreak(
+      activities.filter((activity) => activity.date <= todayKey).map(toCalendar),
+      snapshotsToDatePlans(snapshots, dayTypeMap),
+      dateKeyToLocalDate(todayKey),
+      STREAK_DAYS
+    ),
+    calendar: {
+      activities: activities.filter((activity) => activity.date >= monthStart).map(toCalendar),
+      datePlans: snapshotsToDatePlans(snapshots.filter((s) => s.week_start >= calendarWeekStart), dayTypeMap),
+    },
+    checklist: matchChecklist(
+      schedule,
+      plannedWeekActivities,
+      overrides.filter((override) => override.date >= weekStart && override.date <= weekEnd),
+      dateKeyToLocalDate(weekStart),
+      dayTypeMap,
+      timeZone
+    ),
+    adherence: deriveAdherenceWeek({
+      weekStart,
+      visibleStart: localDateStr(getVisibleStart("week", user?.created_at, timeZone)),
+      snapshots,
+      dayTypeMap,
+      activities: plannedWeekActivities,
+      now,
+      timeZone,
+    }),
+    aiSummary: aiSummaryRes?.data ?? null,
   };
 }
