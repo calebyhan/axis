@@ -63,15 +63,12 @@ Global helpers:
 
 ## Muscle Heatmap
 
-Implemented in `src/components/heatmap/MuscleHeatmap.tsx` as inline SVG. It renders front and back body views from path data; no image assets are required.
+`src/components/heatmap/MuscleHeatmap.tsx` renders front and back views as inline SVG. The shapes live in `bodyShapes.ts`.
 
-Each muscle group renders as:
-
-```html
-<g id="{prefix}-{muscle}" data-muscle="{muscle}">
-```
-
-Color mixes from empty `#1f1f1f` to `var(--accent)` based on set count relative to the max count in the displayed period.
+- Only the left half is drawn. It is mirrored at render time, so both sides always match.
+- Neighboring muscles leave a gap of about 2 units (in the `200 x 440` view box). There are no outlines; the hovered or focused muscle gets a white one.
+- Each muscle group renders as `<g id="{prefix}-{muscle}" data-muscle="{muscle}">` holding both halves.
+- Untrained muscles are `#333333`. Trained ones mix from a 30% tint up to full `var(--accent)`, relative to the most-trained muscle in the period, so a single set is still visible.
 
 Interactive heatmaps can show tooltip detail buckets built from recent workout data.
 

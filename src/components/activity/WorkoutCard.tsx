@@ -29,7 +29,7 @@ export function WorkoutCard({ activity, coverage = EMPTY_COVERAGE, exerciseCount
   return (
     <ActivityRow
       href={`/activity/${activity.id}`}
-      thumbnail={<div className="scale-[0.58] sm:scale-[0.66]"><MiniHeatmap coverage={coverage} /></div>}
+      thumbnail={<div className="scale-[0.63] sm:scale-[0.72]"><MiniHeatmap coverage={coverage} /></div>}
       title={dayTypeName ? `${dayTypeName} workout` : "Workout"}
       startTime={activity.start_time}
       headline={totalVolume ? { value: formatWeight(totalVolume, units), unit: weightUnit(units) } : null}

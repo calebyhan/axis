@@ -40,7 +40,11 @@ export function RunCard({ activity, units }: Props) {
   return (
     <ActivityRow
       href={`/activity/${activity.id}`}
-      thumbnail={activity.summary_polyline ? <PolylinePreview polyline={activity.summary_polyline} /> : <RunGlyph />}
+      thumbnail={(
+        <div className="flex h-full w-full items-center justify-center rounded-xl bg-fill">
+          {activity.summary_polyline ? <PolylinePreview polyline={activity.summary_polyline} /> : <RunGlyph />}
+        </div>
+      )}
       title={activity.type === "manual_run" ? "Manual run" : activity.name ?? "Run"}
       badge={medals > 0 ? (
         <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-warn">

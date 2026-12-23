@@ -24,7 +24,7 @@ interface Props {
 export function ActivityRow({ href, thumbnail, title, badge, startTime, headline, facts }: Props) {
   return (
     <Link href={href} className="row-hover flex items-center gap-3 px-3.5 py-3.5 sm:gap-4 sm:px-5">
-      <div className="flex size-14 shrink-0 sm:size-16 items-center justify-center overflow-hidden rounded-xl bg-fill" aria-hidden="true">
+      <div className="flex size-14 shrink-0 sm:size-16 items-center justify-center overflow-hidden" aria-hidden="true">
         {thumbnail}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1 lg:flex-row lg:items-center lg:gap-6">
