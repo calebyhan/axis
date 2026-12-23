@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
 import { computeE1RM } from "@/lib/e1rm";
 import type { CalendarActivity, CalendarDatePlan } from "@/lib/calendar";
 import { getUserTimeZone } from "@/lib/queries/profile";
@@ -75,15 +76,15 @@ export async function getVolumeOverTime(range: TimeRange) {
   const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
   const bounds = getStatsRangeBounds(range, timeZone);
 
-  let query = supabase
-    .from("session_sets")
-    .select("reps, weight, activities!inner(start_time, type)")
-    .eq("activities.type", "workout")
-    .lt("activities.start_time", bounds.endExclusiveInstant);
-
-  if (bounds.startInstant) query = query.gte("activities.start_time", bounds.startInstant);
-
-  const { data, error } = await query;
+  const { data, error } = await fetchAllRows(() => {
+    const query = supabase
+      .from("session_sets")
+      .select("reps, weight, activities!inner(start_time, type)")
+      .eq("activities.type", "workout")
+      .lt("activities.start_time", bounds.endExclusiveInstant)
+      .order("id");
+    return bounds.startInstant ? query.gte("activities.start_time", bounds.startInstant) : query;
+  });
   if (error) console.error("[query] getVolumeOverTime failed", error.message);
   if (!data) return [];
 
@@ -113,34 +114,35 @@ async function getStatsOverviewSnapshotForBounds(
 ): Promise<StatsOverviewSnapshot> {
   const supabase = await createClient();
 
-  let activitiesQuery = supabase
-    .from("activities")
-    .select("type, start_time, distance, avg_pace, avg_heartrate")
-    .in("type", ["workout", "run", "manual_run", "ride"])
-    .lt("start_time", bounds.endExclusiveInstant);
-
-  let setsQuery = supabase
-    .from("session_sets")
-    .select("reps, weight, activities!inner(start_time, type)")
-    .eq("activities.type", "workout")
-    .lt("activities.start_time", bounds.endExclusiveInstant);
-
-  let bodyQuery = supabase
-    .from("daily_checkins")
-    .select("date, body_weight")
-    .lt("date", bounds.endExclusiveDateKey)
-    .order("date");
-
-  if (bounds.startInstant) {
-    activitiesQuery = activitiesQuery.gte("start_time", bounds.startInstant);
-    setsQuery = setsQuery.gte("activities.start_time", bounds.startInstant);
-  }
-
-  if (bounds.startDateKey) {
-    bodyQuery = bodyQuery.gte("date", bounds.startDateKey);
-  }
-
-  const [activitiesRes, setsRes, bodyRes] = await Promise.all([activitiesQuery, setsQuery, bodyQuery]);
+  const [activitiesRes, setsRes, bodyRes] = await Promise.all([
+    fetchAllRows(() => {
+      const query = supabase
+        .from("activities")
+        .select("type, start_time, distance, avg_pace, avg_heartrate")
+        .in("type", ["workout", "run", "manual_run", "ride"])
+        .lt("start_time", bounds.endExclusiveInstant)
+        .order("id");
+      return bounds.startInstant ? query.gte("start_time", bounds.startInstant) : query;
+    }),
+    fetchAllRows(() => {
+      const query = supabase
+        .from("session_sets")
+        .select("reps, weight, activities!inner(start_time, type)")
+        .eq("activities.type", "workout")
+        .lt("activities.start_time", bounds.endExclusiveInstant)
+        .order("id");
+      return bounds.startInstant ? query.gte("activities.start_time", bounds.startInstant) : query;
+    }),
+    fetchAllRows(() => {
+      const query = supabase
+        .from("daily_checkins")
+        .select("date, body_weight")
+        .lt("date", bounds.endExclusiveDateKey)
+        .order("date")
+        .order("id");
+      return bounds.startDateKey ? query.gte("date", bounds.startDateKey) : query;
+    }),
+  ]);
 
   if (activitiesRes.error) console.error("[query] getStatsOverviewSnapshot activities failed", activitiesRes.error.message);
   if (setsRes.error) console.error("[query] getStatsOverviewSnapshot sets failed", setsRes.error.message);
@@ -192,16 +194,16 @@ export async function getRunningStats(range: TimeRange) {
   const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
   const bounds = getStatsRangeBounds(range, timeZone);
 
-  let query = supabase
-    .from("activities")
-    .select("id, name, start_time, distance, avg_pace, suffer_score, duration, avg_heartrate, best_efforts")
-    .in("type", ["run", "manual_run"])
-    .lt("start_time", bounds.endExclusiveInstant)
-    .order("start_time");
-
-  if (bounds.startInstant) query = query.gte("start_time", bounds.startInstant);
-
-  const { data, error } = await query;
+  const { data, error } = await fetchAllRows(() => {
+    const query = supabase
+      .from("activities")
+      .select("id, name, start_time, distance, avg_pace, suffer_score, duration, avg_heartrate, best_efforts")
+      .in("type", ["run", "manual_run"])
+      .lt("start_time", bounds.endExclusiveInstant)
+      .order("start_time")
+      .order("id");
+    return bounds.startInstant ? query.gte("start_time", bounds.startInstant) : query;
+  });
   if (error) console.error("[query] getRunningStats failed", error.message);
   return (data ?? []).map((activity) => ({
     ...activity,
@@ -269,15 +271,15 @@ export async function getBodyWeightStats(range: TimeRange) {
   const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
   const bounds = getStatsRangeBounds(range, timeZone);
 
-  let query = supabase
-    .from("daily_checkins")
-    .select("date, body_weight")
-    .lt("date", bounds.endExclusiveDateKey)
-    .order("date");
-
-  if (bounds.startDateKey) query = query.gte("date", bounds.startDateKey);
-
-  const { data, error } = await query;
+  const { data, error } = await fetchAllRows(() => {
+    const query = supabase
+      .from("daily_checkins")
+      .select("date, body_weight")
+      .lt("date", bounds.endExclusiveDateKey)
+      .order("date")
+      .order("id");
+    return bounds.startDateKey ? query.gte("date", bounds.startDateKey) : query;
+  });
   if (error) console.error("[query] getBodyWeightStats failed", error.message);
   return data ?? [];
 }
@@ -327,11 +329,14 @@ export async function getWorkoutPersonalRecords(range: TimeRange): Promise<Worko
   const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
   const bounds = getStatsRangeBounds(range, timeZone);
 
-  const { data, error } = await supabase
-    .from("session_sets")
-    .select("id, exercise_id, set_number, reps, weight, created_at, activities!inner(id, start_time, type), exercises!inner(name)")
-    .eq("activities.type", "workout")
-    .lt("activities.start_time", bounds.endExclusiveInstant);
+  const { data, error } = await fetchAllRows(() =>
+    supabase
+      .from("session_sets")
+      .select("id, exercise_id, set_number, reps, weight, created_at, activities!inner(id, start_time, type), exercises!inner(name)")
+      .eq("activities.type", "workout")
+      .lt("activities.start_time", bounds.endExclusiveInstant)
+      .order("id")
+  );
 
   if (error) {
     console.error("[query] getWorkoutPersonalRecords failed", error.message);
@@ -359,15 +364,15 @@ export async function getWorkoutSummary(range: TimeRange) {
       if (bounds.startInstant) q = q.gte("start_time", bounds.startInstant);
       return q;
     })(),
-    (() => {
-      let q = supabase
+    fetchAllRows(() => {
+      const query = supabase
         .from("session_sets")
         .select("reps, weight, exercise_id, exercises!inner(name, primary_muscles, secondary_muscles, muscle_tags, movement_pattern), activities!inner(start_time, type)")
         .eq("activities.type", "workout")
-        .lt("activities.start_time", bounds.endExclusiveInstant);
-      if (bounds.startInstant) q = q.gte("activities.start_time", bounds.startInstant);
-      return q;
-    })(),
+        .lt("activities.start_time", bounds.endExclusiveInstant)
+        .order("id");
+      return bounds.startInstant ? query.gte("activities.start_time", bounds.startInstant) : query;
+    }),
   ]);
 
   if (setsRes.error) console.error("[query] getWorkoutSummary failed", setsRes.error.message);
@@ -456,17 +461,23 @@ export async function getTrainingLoadHistory(range: TimeRange = "month") {
   const bounds = getStatsRangeBounds(range, timeZone);
 
   const [activitiesRes, setsRes, profileRes] = await Promise.all([
-    supabase
-      .from("activities")
-      .select("type, source, start_time, duration, avg_heartrate, suffer_score")
-      .in("type", ["run", "manual_run"])
-      .lt("start_time", bounds.endExclusiveInstant)
-      .order("start_time"),
-    supabase
-      .from("session_sets")
-      .select("reps, weight, rpe, activities!inner(start_time)")
-      .eq("activities.type", "workout")
-      .lt("activities.start_time", bounds.endExclusiveInstant),
+    fetchAllRows(() =>
+      supabase
+        .from("activities")
+        .select("type, source, start_time, duration, avg_heartrate, suffer_score")
+        .in("type", ["run", "manual_run"])
+        .lt("start_time", bounds.endExclusiveInstant)
+        .order("start_time")
+        .order("id")
+    ),
+    fetchAllRows(() =>
+      supabase
+        .from("session_sets")
+        .select("reps, weight, rpe, activities!inner(start_time)")
+        .eq("activities.type", "workout")
+        .lt("activities.start_time", bounds.endExclusiveInstant)
+        .order("id")
+    ),
     user
       ? supabase
           .from("profiles")
@@ -724,18 +735,16 @@ export async function getHistoricalPlanCalendarData(range: TimeRange): Promise<H
   const visibleStart = getVisibleStart(range, user?.created_at, timeZone);
   const endDate = dateKeyToLocalDate(bounds.endDateKey);
 
-  let activitiesQuery = supabase
-    .from("activities")
-    .select("start_time, type")
-    .lt("start_time", bounds.endExclusiveInstant)
-    .order("start_time", { ascending: true });
-
-  if (bounds.startDateKey && bounds.startInstant) {
-    activitiesQuery = activitiesQuery.gte("start_time", bounds.startInstant);
-  }
-
   const [activitiesRes, { snapshots, dayTypeMap }] = await Promise.all([
-    activitiesQuery,
+    fetchAllRows(() => {
+      const query = supabase
+        .from("activities")
+        .select("start_time, type")
+        .lt("start_time", bounds.endExclusiveInstant)
+        .order("start_time", { ascending: true })
+        .order("id");
+      return bounds.startDateKey && bounds.startInstant ? query.gte("start_time", bounds.startInstant) : query;
+    }),
     getPlannedSlotSnapshotsInRange(visibleStart, endDate, timeZone),
   ]);
 

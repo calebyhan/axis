@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
 import { getUserTimeZone, getUserUnits } from "@/lib/queries/profile";
 import {
   addDateKeyDays,
@@ -290,11 +291,14 @@ export async function getCoachTrainingHistory(
       .select("day_of_week, active, day_type_id")
       .eq("user_id", userId)
       .order("day_of_week"),
-    supabase
-      .from("session_sets")
-      .select("reps, weight, exercises!inner(name), activities!inner(start_time, type, user_id)")
-      .eq("activities.user_id", userId)
-      .eq("activities.type", "workout"),
+    fetchAllRows(() =>
+      supabase
+        .from("session_sets")
+        .select("reps, weight, exercises!inner(name), activities!inner(start_time, type, user_id)")
+        .eq("activities.user_id", userId)
+        .eq("activities.type", "workout")
+        .order("id")
+    ),
     supabase.from("day_types").select("*"),
     supabase
       .from("profiles")
@@ -337,11 +341,14 @@ export async function getCoachTrainingHistory(
   const workoutActivities = activities.filter((a) => a.type === "workout");
 
   const { data: setRows, error: setsError } = workoutActivities.length > 0
-    ? await supabase
-        .from("session_sets")
-        .select("activity_id, exercise_id, set_number, reps, weight, rpe, exercises(name, primary_muscles, secondary_muscles, muscle_tags, movement_pattern)")
-        .in("activity_id", workoutActivities.map((a) => a.id))
-        .order("set_number")
+    ? await fetchAllRows(() =>
+        supabase
+          .from("session_sets")
+          .select("activity_id, exercise_id, set_number, reps, weight, rpe, exercises(name, primary_muscles, secondary_muscles, muscle_tags, movement_pattern)")
+          .in("activity_id", workoutActivities.map((a) => a.id))
+          .order("set_number")
+          .order("id")
+      )
     : { data: [] as SetRow[], error: null };
   if (setsError) console.error("[query] getCoachTrainingHistory session sets failed", setsError.message);
 

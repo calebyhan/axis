@@ -43,11 +43,14 @@ import {
   parsePortableJson,
   portableDataFromCsv,
   portableDataToCsv,
+  portableSelect,
   preparePortableImport,
   type PortableFormat,
   type PortableRow,
+  type PortableTable,
   type PreparedPortableImport,
 } from "@/lib/data-portability";
+import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
 import { MUSCLE_GROUPS, type AccentColor, type AccessTokenSummary, type DayType, type MuscleGroup, type NotificationPreferences, type Profile, type Units, type WeeklyScheduleRow } from "@/types";
 
 const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -1734,86 +1737,63 @@ export function SettingsClient({
     const userId = authData.user?.id;
     if (!userId) throw new Error("Not authenticated.");
 
+    const readAll = async (table: Exclude<PortableTable, "profile" | "notification_preferences">, orderBy: string) => {
+      const { data, error } = await fetchAllRows(() =>
+        supabase.from(table).select(portableSelect(table)).order(orderBy).order("id")
+      );
+      if (error) throw new Error(`Could not export ${table.replaceAll("_", " ")}.`);
+      return rowsFromResult(data);
+    };
+
+    // Row-level security already limits these reads to what this account may see.
     const [
       profileRes,
       notificationPreferencesRes,
-      dayTypesRes,
-      scheduleRes,
-      overridesRes,
-      plannedSlotsRes,
-      activitiesRes,
-      setsRes,
-      checkinsRes,
+      day_types,
+      weekly_schedule,
+      schedule_overrides,
+      planned_slots,
+      activities,
+      session_sets,
+      daily_checkins,
+      goals,
+      coach_conversations,
+      coach_messages,
     ] = await Promise.all([
-      supabase
-        .from("profiles")
-        .select("id, units, accent_color, display_name, onboarding_completed_at, hr_zones, hr_zone_method, max_heart_rate, pace_zones, created_at")
-        .eq("id", userId)
-        .maybeSingle(),
+      supabase.from("profiles").select(portableSelect("profile")).eq("id", userId).maybeSingle(),
       supabase
         .from("notification_preferences")
-        .select("user_id, enabled, today_plan_enabled, today_plan_time, pending_strava_enabled, plan_nudge_enabled, plan_nudge_time, weekly_review_enabled, weekly_review_day, weekly_review_time, coach_insight_enabled, coach_insight_day, coach_insight_time, timezone, created_at, updated_at")
+        .select(portableSelect("notification_preferences"))
         .eq("user_id", userId)
         .maybeSingle(),
-      supabase
-        .from("day_types")
-        .select("id, name, category, muscle_focus")
-        .order("name"),
-      supabase
-        .from("weekly_schedule")
-        .select("id, user_id, day_of_week, day_type_id, cardio_day_type_id, active")
-        .eq("user_id", userId)
-        .order("day_of_week"),
-      supabase
-        .from("schedule_overrides")
-        .select("id, user_id, date, slot, day_type_id, created_at")
-        .eq("user_id", userId)
-        .order("date"),
-      supabase
-        .from("planned_slots")
-        .select("id, user_id, week_start, date, day_of_week, slot, planned_day_type_id, effective_day_type_id, is_overridden, is_skipped, created_at, updated_at")
-        .eq("user_id", userId)
-        .order("date"),
-      supabase
-        .from("activities")
-        .select("id, user_id, strava_activity_id, type, day_type_id, start_time, duration, source, distance, avg_heartrate, max_heartrate, suffer_score, calories, elevation_gain, avg_pace, tags, notes, created_at, name, summary_polyline, splits, best_efforts, avg_cadence, avg_watts, elapsed_time, max_speed, average_temp")
-        .eq("user_id", userId)
-        .order("start_time", { ascending: false }),
-      supabase
-        .from("session_sets")
-        .select("id, activity_id, exercise_id, set_number, reps, weight, rpe, created_at")
-        .order("created_at"),
-      supabase
-        .from("daily_checkins")
-        .select("id, user_id, date, body_weight, notes, created_at")
-        .eq("user_id", userId)
-        .order("date", { ascending: false }),
+      readAll("day_types", "name"),
+      readAll("weekly_schedule", "day_of_week"),
+      readAll("schedule_overrides", "date"),
+      readAll("planned_slots", "date"),
+      readAll("activities", "start_time"),
+      readAll("session_sets", "created_at"),
+      readAll("daily_checkins", "date"),
+      readAll("goals", "created_at"),
+      readAll("coach_conversations", "created_at"),
+      readAll("coach_messages", "created_at"),
     ]);
 
-    const failed = [
-      ["profile", profileRes.error],
-      ["notification preferences", notificationPreferencesRes.error],
-      ["day types", dayTypesRes.error],
-      ["weekly schedule", scheduleRes.error],
-      ["schedule overrides", overridesRes.error],
-      ["planned slots", plannedSlotsRes.error],
-      ["activities", activitiesRes.error],
-      ["sets", setsRes.error],
-      ["check-ins", checkinsRes.error],
-    ].find(([, error]) => error);
-
-    if (failed) throw new Error(`Could not export ${failed[0]}.`);
+    if (profileRes.error) throw new Error("Could not export profile.");
+    if (notificationPreferencesRes.error) throw new Error("Could not export notification preferences.");
 
     return createPortableData({
       profile: rowFromResult(profileRes.data),
       notification_preferences: rowFromResult(notificationPreferencesRes.data),
-      day_types: rowsFromResult(dayTypesRes.data),
-      weekly_schedule: rowsFromResult(scheduleRes.data),
-      schedule_overrides: rowsFromResult(overridesRes.data),
-      planned_slots: rowsFromResult(plannedSlotsRes.data),
-      activities: rowsFromResult(activitiesRes.data),
-      session_sets: rowsFromResult(setsRes.data),
-      daily_checkins: rowsFromResult(checkinsRes.data),
+      day_types,
+      weekly_schedule,
+      schedule_overrides,
+      planned_slots,
+      activities,
+      session_sets,
+      daily_checkins,
+      goals,
+      coach_conversations,
+      coach_messages,
     });
   }
 
@@ -1881,11 +1861,14 @@ export function SettingsClient({
       insertMissingDayTypes(data.day_types),
       upsertPortableRows("activities", data.activities, "id"),
       upsertPortableRows("daily_checkins", data.daily_checkins, "user_id,date"),
+      upsertPortableRows("goals", data.goals, "id"),
+      upsertPortableRows("coach_conversations", data.coach_conversations, "id"),
     ]);
     await Promise.all([
       upsertPortableRows("weekly_schedule", data.weekly_schedule, "user_id,day_of_week"),
       upsertPortableRows("schedule_overrides", data.schedule_overrides, "user_id,date,slot"),
       upsertPortableRows("planned_slots", data.planned_slots, "user_id,date,slot"),
+      upsertPortableRows("coach_messages", data.coach_messages, "id"),
     ]);
 
     if (data.session_sets.length > 0) {

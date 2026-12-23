@@ -134,4 +134,30 @@ describe("data portability", () => {
     expect(prepared.daily_checkins).toEqual([{ user_id: "new-user", date: "2026-05-13", body_weight: 82 }]);
     expect(prepared.session_sets).toEqual([{ activity_id: "activity-1", reps: 5 }]);
   });
+
+  it("carries goals, coach chats, run details and coach notification settings", () => {
+    const data = createPortableData({
+      notification_preferences: {
+        user_id: "old-user",
+        coach_insight_enabled: false,
+        coach_insight_day: 3,
+        coach_insight_time: "07:00:00",
+      },
+      activities: [{ id: "activity-1", user_id: "old-user", description: "Tempo", laps: [{ lap_index: 1 }] }],
+      goals: [{ id: "goal-1", user_id: "old-user", title: "Sub-20 5k", target_value: 1200 }],
+      coach_conversations: [{ id: "chat-1", user_id: "old-user", title: "Weekly check-in", kind: "proactive_weekly" }],
+      coach_messages: [{ id: "msg-1", conversation_id: "chat-1", user_id: "old-user", role: "user", content: 'Hi,\n"coach"' }],
+    });
+
+    for (const parsed of [parsePortableJson(JSON.stringify(data)), portableDataFromCsv(portableDataToCsv(data))]) {
+      expect(parsed).toEqual(data);
+
+      const prepared = preparePortableImport(parsed, "new-user");
+      expect(prepared.notification_preferences).toMatchObject({ user_id: "new-user", coach_insight_day: 3 });
+      expect(prepared.activities[0]).toMatchObject({ description: "Tempo", laps: [{ lap_index: 1 }] });
+      expect(prepared.goals).toEqual([{ ...data.goals[0], user_id: "new-user" }]);
+      expect(prepared.coach_conversations).toEqual([{ ...data.coach_conversations[0], user_id: "new-user" }]);
+      expect(prepared.coach_messages).toEqual([{ ...data.coach_messages[0], user_id: "new-user" }]);
+    }
+  });
 });

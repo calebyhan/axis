@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
 import { classifyEffort, type EffortTier } from "@/lib/effort-classification";
 import { estimateVDOT, estimateVO2maxFromHR } from "@/lib/vdot";
 import { DEFAULT_MAX_HEART_RATE, resolveActiveHRZones } from "@/lib/hr-zones";
@@ -398,10 +399,13 @@ export async function getWorkoutsBulkData(activityIds: string[]): Promise<
 > {
   if (activityIds.length === 0) return {};
   const supabase = await createClient();
-  const { data: sets, error } = await supabase
-    .from("session_sets")
-    .select("activity_id, exercise_id, weight, reps, exercise:exercises(primary_muscles, secondary_muscles)")
-    .in("activity_id", activityIds);
+  const { data: sets, error } = await fetchAllRows(() =>
+    supabase
+      .from("session_sets")
+      .select("activity_id, exercise_id, weight, reps, exercise:exercises(primary_muscles, secondary_muscles)")
+      .in("activity_id", activityIds)
+      .order("id")
+  );
 
   if (error) console.error("[query] getWorkoutsBulkData failed", error.message);
 

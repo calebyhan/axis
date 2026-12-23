@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 import { CHART_LINE_TOOLTIP_PROPS, CHART_TICK, formatChartDate } from "@/components/stats/chartTheme";
+import { withSaveErrors } from "@/lib/save-request";
 import { createClient } from "@/lib/supabase/client";
 import { deleteBodyWeight, saveBodyWeight } from "@/app/(tabs)/log/actions";
 import { displayWeightToKg, kgToDisplayWeight, weightUnit } from "@/lib/units";
@@ -173,7 +174,10 @@ export function LogWeightForm({ onSave, units: propUnits, initialDate }: Props) 
     setError("");
     const kg = displayWeightToKg(raw, formData.units);
 
-    const result = await saveBodyWeight({ date: selectedDate, body_weight: kg });
+    const result = await withSaveErrors(
+      () => saveBodyWeight({ date: selectedDate, body_weight: kg }),
+      "Couldn't reach Axis. Check your connection and try again."
+    );
 
     setSaving(false);
     if (result.error) setError(result.error);
@@ -188,7 +192,10 @@ export function LogWeightForm({ onSave, units: propUnits, initialDate }: Props) 
 
     setDeleting(true);
     setError("");
-    const result = await deleteBodyWeight(selectedDate);
+    const result = await withSaveErrors(
+      () => deleteBodyWeight(selectedDate),
+      "Couldn't reach Axis. Check your connection and try again."
+    );
     setDeleting(false);
 
     if (result.error) setError(result.error);

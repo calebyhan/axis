@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { z } from "zod";
 import { saveManualRun } from "@/app/(tabs)/log/actions";
+import { withSaveErrors } from "@/lib/save-request";
 import { distanceUnit } from "@/lib/units";
 import type { Units } from "@/types";
 
@@ -53,14 +54,14 @@ export function LogRunForm({ onSave, units = "metric" }: { onSave: () => void; u
     const durationSecs = parsed.data.hours * 3600 + parsed.data.minutes * 60;
     const distanceM = units === "imperial" ? parsed.data.distance * 1609.344 : parsed.data.distance * 1000;
 
-    const result = await saveManualRun({
+    const result = await withSaveErrors(() => saveManualRun({
       start_time: startedAt.toISOString(),
       duration: durationSecs,
       distance: distanceM,
       suffer_score: (parsed.data.effort - 1) * 50,
       notes: parsed.data.notes ?? null,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    });
+    }), "Couldn't reach Axis. Check your connection and try again.");
 
     setSaving(false);
     if (result.error) setError(result.error);

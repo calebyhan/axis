@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { updateWorkoutSession } from "@/app/(tabs)/activity/actions";
 import { ExerciseSearch } from "@/components/session/ExerciseSearch";
 import { computeE1RM } from "@/lib/e1rm";
+import { withSaveErrors } from "@/lib/save-request";
 import { createClient } from "@/lib/supabase/client";
 import { displayWeightToKg, formatWeight, kgToDisplayWeight, roundDisplayWeight, weightUnit } from "@/lib/units";
 import type { Exercise, MuscleGroup, Units } from "@/types";
@@ -175,7 +176,7 @@ export function WorkoutSetsEditor({ activityId, initialSets, units }: Props) {
 
     setSaving(true);
     setError("");
-    const result = await updateWorkoutSession(activityId, payload);
+    const result = await withSaveErrors(() => updateWorkoutSession(activityId, payload), "Couldn't reach Axis. Check your connection and try again.");
     if (result.error) {
       setError(result.error);
       setSaving(false);

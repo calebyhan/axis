@@ -1,6 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/server";
-import { activityMatchesPlannedType } from "@/lib/adherence";
 import { sendNotificationToUser, type AxisNotification } from "@/lib/notifications/send";
 import { WORKOUT_REST_DAY_TYPE } from "@/lib/planner";
 import { computeGoalProgress, getActiveGoals, getCoachTrainingHistory } from "@/lib/queries/coach";
@@ -421,8 +420,30 @@ async function buildCoachInsightNotification(
   timeZone: string
 ): Promise<AxisNotification | null> {
   const supabase = createAdminClient();
-  const units = await getUserUnits(userId);
+  const dedupeKey = startOfWeekDateKey(localDate);
+  const toNotification = (text: string): AxisNotification => ({
+    kind: "coach_insight",
+    dedupeKey,
+    title: "Coach check-in",
+    body: text.length > MAX_NOTIFICATION_BODY_LENGTH ? `${text.slice(0, MAX_NOTIFICATION_BODY_LENGTH - 1)}…` : text,
+    url: "/coach",
+  });
 
+  const { data: existing, error: existingError } = await supabase
+    .from("notification_events")
+    .select("body, sent_at")
+    .eq("user_id", userId)
+    .eq("kind", "coach_insight")
+    .eq("dedupe_key", dedupeKey)
+    .maybeSingle();
+  if (existingError) {
+    console.error("[notifications] coach insight lookup failed", existingError.message);
+    return null;
+  }
+  // Already written this week. If the push never went out, retry it with the same note.
+  if (existing) return existing.sent_at || !existing.body ? null : toNotification(existing.body);
+
+  const units = await getUserUnits(userId);
   const [goals, history] = await Promise.all([
     getActiveGoals(supabase, userId),
     getCoachTrainingHistory(supabase, userId, timeZone, units),
@@ -434,10 +455,36 @@ async function buildCoachInsightNotification(
   const goalProgress = computeGoalProgress(goals, history);
   const prompt = buildCoachInsightPrompt({ goals, history, goalProgress });
 
+  // Claim the week before generating. Unlike the other notifications, building this one calls Gemini
+  // and posts to the chat, so the duplicate check at send time comes too late.
+  const placeholder = toNotification("");
+  const { data: claim, error: claimError } = await supabase
+    .from("notification_events")
+    .insert({
+      user_id: userId,
+      kind: placeholder.kind,
+      dedupe_key: placeholder.dedupeKey,
+      title: placeholder.title,
+      body: placeholder.body,
+      url: placeholder.url,
+    })
+    .select("id")
+    .single();
+  if (claimError) {
+    // 23505: another cron run claimed this week first.
+    if (claimError.code !== "23505") console.error("[notifications] coach insight claim failed", claimError.message);
+    return null;
+  }
+  const releaseClaim = async () => {
+    const { error } = await supabase.from("notification_events").delete().eq("id", claim.id);
+    if (error) console.error("[notifications] coach insight claim release failed", error.message);
+  };
+
   let text: string;
   try {
     text = await generateNarrative(userId, prompt, supabase);
   } catch (err) {
+    await releaseClaim();
     if (!(err instanceof GeminiKeyMissingError)) {
       console.error("[notifications] coach insight generation failed", String(err));
     }
@@ -449,25 +496,26 @@ async function buildCoachInsightNotification(
     const { error: insertError } = await supabase
       .from("coach_messages")
       .insert({ conversation_id: conversationId, user_id: userId, role: "assistant", content: text });
-    if (insertError) console.error("[notifications] coach insight message insert failed", insertError.message);
+    if (insertError) throw insertError;
 
     await supabase
       .from("coach_conversations")
       .update({ updated_at: new Date().toISOString() })
       .eq("id", conversationId);
   } catch (err) {
-    console.error("[notifications] coach insight conversation persist failed", String(err));
+    console.error("[notifications] coach insight conversation persist failed", err);
+    await releaseClaim();
     return null;
   }
 
-  const weekStart = startOfWeekDateKey(localDate);
-  return {
-    kind: "coach_insight",
-    dedupeKey: weekStart,
-    title: "Coach check-in",
-    body: text.length > MAX_NOTIFICATION_BODY_LENGTH ? `${text.slice(0, MAX_NOTIFICATION_BODY_LENGTH - 1)}…` : text,
-    url: "/coach",
-  };
+  const notification = toNotification(text);
+  const { error: bodyError } = await supabase
+    .from("notification_events")
+    .update({ body: notification.body })
+    .eq("id", claim.id);
+  if (bodyError) console.error("[notifications] coach insight body update failed", bodyError.message);
+
+  return notification;
 }
 
 export async function runScheduledNotifications(now = new Date()) {

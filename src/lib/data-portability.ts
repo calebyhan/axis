@@ -1,4 +1,4 @@
-const PORTABLE_SCHEMA_VERSION = 2;
+const PORTABLE_SCHEMA_VERSION = 3;
 
 export const PORTABLE_TABLES = [
   "profile",
@@ -10,6 +10,9 @@ export const PORTABLE_TABLES = [
   "activities",
   "session_sets",
   "daily_checkins",
+  "goals",
+  "coach_conversations",
+  "coach_messages",
 ] as const;
 
 export type PortableTable = (typeof PORTABLE_TABLES)[number];
@@ -28,6 +31,9 @@ export interface PortableData {
   activities: PortableRow[];
   session_sets: PortableRow[];
   daily_checkins: PortableRow[];
+  goals: PortableRow[];
+  coach_conversations: PortableRow[];
+  coach_messages: PortableRow[];
 }
 
 export interface PreparedPortableImport {
@@ -40,6 +46,9 @@ export interface PreparedPortableImport {
   activities: PortableRow[];
   session_sets: PortableRow[];
   daily_checkins: PortableRow[];
+  goals: PortableRow[];
+  coach_conversations: PortableRow[];
+  coach_messages: PortableRow[];
 }
 
 const PROFILE_COLUMNS = [
@@ -66,6 +75,9 @@ const NOTIFICATION_PREFERENCES_COLUMNS = [
   "weekly_review_enabled",
   "weekly_review_day",
   "weekly_review_time",
+  "coach_insight_enabled",
+  "coach_insight_day",
+  "coach_insight_time",
   "timezone",
   "created_at",
   "updated_at",
@@ -139,6 +151,8 @@ const ACTIVITY_COLUMNS = [
   "elapsed_time",
   "max_speed",
   "average_temp",
+  "description",
+  "laps",
 ] as const;
 
 const SESSION_SET_COLUMNS = [
@@ -161,6 +175,38 @@ const DAILY_CHECKIN_COLUMNS = [
   "created_at",
 ] as const;
 
+const GOAL_COLUMNS = [
+  "id",
+  "user_id",
+  "title",
+  "description",
+  "metric",
+  "target_value",
+  "target_unit",
+  "target_date",
+  "status",
+  "created_at",
+  "updated_at",
+] as const;
+
+const COACH_CONVERSATION_COLUMNS = [
+  "id",
+  "user_id",
+  "title",
+  "kind",
+  "created_at",
+  "updated_at",
+] as const;
+
+const COACH_MESSAGE_COLUMNS = [
+  "id",
+  "conversation_id",
+  "user_id",
+  "role",
+  "content",
+  "created_at",
+] as const;
+
 const EXPORT_COLUMNS: Record<PortableTable, readonly string[]> = {
   profile: PROFILE_COLUMNS,
   notification_preferences: NOTIFICATION_PREFERENCES_COLUMNS,
@@ -171,7 +217,15 @@ const EXPORT_COLUMNS: Record<PortableTable, readonly string[]> = {
   activities: ACTIVITY_COLUMNS,
   session_sets: SESSION_SET_COLUMNS,
   daily_checkins: DAILY_CHECKIN_COLUMNS,
+  goals: GOAL_COLUMNS,
+  coach_conversations: COACH_CONVERSATION_COLUMNS,
+  coach_messages: COACH_MESSAGE_COLUMNS,
 };
+
+/** Column list for the export queries, so what is read and what is written out cannot drift apart. */
+export function portableSelect(table: PortableTable): string {
+  return EXPORT_COLUMNS[table].join(", ");
+}
 
 const IMPORT_COLUMNS: Record<PortableTable, readonly string[]> = {
   ...EXPORT_COLUMNS,
@@ -299,6 +353,9 @@ export function createPortableData(input: {
   activities?: PortableRow[] | null;
   session_sets?: PortableRow[] | null;
   daily_checkins?: PortableRow[] | null;
+  goals?: PortableRow[] | null;
+  coach_conversations?: PortableRow[] | null;
+  coach_messages?: PortableRow[] | null;
 }): PortableData {
   return {
     schema_version: PORTABLE_SCHEMA_VERSION,
@@ -312,6 +369,9 @@ export function createPortableData(input: {
     activities: pickRows(input.activities ?? [], EXPORT_COLUMNS.activities),
     session_sets: pickRows(input.session_sets ?? [], EXPORT_COLUMNS.session_sets),
     daily_checkins: pickRows(input.daily_checkins ?? [], EXPORT_COLUMNS.daily_checkins),
+    goals: pickRows(input.goals ?? [], EXPORT_COLUMNS.goals),
+    coach_conversations: pickRows(input.coach_conversations ?? [], EXPORT_COLUMNS.coach_conversations),
+    coach_messages: pickRows(input.coach_messages ?? [], EXPORT_COLUMNS.coach_messages),
   };
 }
 
@@ -329,6 +389,9 @@ export function coercePortableData(value: unknown): PortableData {
     activities: pickRows(rowsFrom(source, "activities"), EXPORT_COLUMNS.activities),
     session_sets: pickRows(rowsFrom(source, "session_sets", "sets"), EXPORT_COLUMNS.session_sets),
     daily_checkins: pickRows(rowsFrom(source, "daily_checkins", "checkins"), EXPORT_COLUMNS.daily_checkins),
+    goals: pickRows(rowsFrom(source, "goals"), EXPORT_COLUMNS.goals),
+    coach_conversations: pickRows(rowsFrom(source, "coach_conversations"), EXPORT_COLUMNS.coach_conversations),
+    coach_messages: pickRows(rowsFrom(source, "coach_messages"), EXPORT_COLUMNS.coach_messages),
   };
 }
 
@@ -408,6 +471,9 @@ export function portableDataFromCsv(text: string): PortableData {
     activities: grouped.activities ?? [],
     session_sets: grouped.session_sets ?? [],
     daily_checkins: grouped.daily_checkins ?? [],
+    goals: grouped.goals ?? [],
+    coach_conversations: grouped.coach_conversations ?? [],
+    coach_messages: grouped.coach_messages ?? [],
   });
 }
 
@@ -428,6 +494,9 @@ export function preparePortableImport(data: PortableData, userId: string): Prepa
     activities: withUserId(pickRows(data.activities, IMPORT_COLUMNS.activities), userId),
     session_sets: pickRows(data.session_sets, IMPORT_COLUMNS.session_sets),
     daily_checkins: withUserId(pickRows(data.daily_checkins, IMPORT_COLUMNS.daily_checkins), userId),
+    goals: withUserId(pickRows(data.goals, IMPORT_COLUMNS.goals), userId),
+    coach_conversations: withUserId(pickRows(data.coach_conversations, IMPORT_COLUMNS.coach_conversations), userId),
+    coach_messages: withUserId(pickRows(data.coach_messages, IMPORT_COLUMNS.coach_messages), userId),
   };
 }
 

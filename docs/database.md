@@ -193,6 +193,9 @@ notification_preferences(
   weekly_review_enabled,
   weekly_review_day,
   weekly_review_time,
+  coach_insight_enabled,
+  coach_insight_day,
+  coach_insight_time,
   timezone
 )
 
@@ -201,7 +204,7 @@ push_subscriptions(user_id, endpoint, p256dh, auth, user_agent, last_seen_at)
 notification_events(user_id, kind, dedupe_key, title, body, url, sent_at)
 ```
 
-`notification_events` deduplicates once-per-day and once-per-week scheduled notifications, plus event-driven pending Strava link notifications.
+`notification_events` deduplicates once-per-day and once-per-week scheduled notifications, plus event-driven pending Strava link notifications. The weekly coach check-in inserts its row before generating the note, so Gemini is called at most once per successful week.
 
 ---
 
@@ -210,6 +213,8 @@ notification_events(user_id, kind, dedupe_key, title, body, url, sent_at)
 ### `save_workout_session(p_start_time, p_duration, p_day_type_id, p_sets)`
 
 Validates authentication, start time, non-negative duration, at least one set, positive reps/set numbers, non-negative weight, and RPE in `1..10`. Inserts one `activities` row with `type = 'workout'`, then inserts all `session_sets` in one database function call.
+
+Saving again with the same start time updates that workout and replaces its sets, so retrying after a dropped connection never creates a duplicate.
 
 ### `update_workout_session(p_activity_id, p_sets)`
 

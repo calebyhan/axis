@@ -111,5 +111,5 @@ Time filter: Week / Month / Year / All.
 - **Preferences:** units and accent color.
 - **Notifications:** opt-in push subscription, today plan reminder, pending Strava links, plan nudge, and weekly review timing.
 - **Strava:** connect/disconnect state.
-- **Data & Storage:** JSON export and offline-cache clearing.
+- **Data & Storage:** JSON/CSV export and import (training data, goals, and coach chats) and offline-cache clearing.
 - **Account:** sign out.
