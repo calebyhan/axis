@@ -1,6 +1,6 @@
 # Axis
 
-Personal athletic dashboard PWA. Axis combines Strava-synced endurance activity, manual strength sessions, body weight tracking, weekly planning, and rule-based training insights.
+Personal athletic dashboard PWA. Axis combines Strava-synced endurance activity, manual strength sessions, body weight tracking, weekly planning, rule-based training insights, and optional AI summaries and coaching.
 
 ---
 
@@ -12,6 +12,7 @@ Personal athletic dashboard PWA. Axis combines Strava-synced endurance activity,
 | Backend | Next.js API routes + Server Actions |
 | Database / Auth | Supabase Postgres, Auth, and RLS |
 | Strava Integration | Strava API v3 + webhooks |
+| AI (optional) | Gemini API with the user's own key |
 | Charts | Recharts |
 | Validation | Zod |
 | Exercise search | Fuse.js |
@@ -27,6 +28,7 @@ Personal athletic dashboard PWA. Axis combines Strava-synced endurance activity,
 - [Screens](docs/screens.md) — current tab and route specs
 - [Session Flow](docs/session-flow.md) — workout lifecycle, draft persistence, recent stats
 - [Smart Features](docs/smart-features.md) — implemented rule-based intelligence and planned ideas
+- [AI Features](docs/ai-features.md) — Gemini summaries, coach chat, privacy, limits
 - [Schedule & Day Types](docs/schedule.md) — weekly schedule, overrides, adherence snapshots
 - [Design System](docs/design-system.md) — tokens, layout rules, muscle heatmap
 

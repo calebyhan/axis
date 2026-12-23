@@ -1,6 +1,6 @@
 # Smart Features
 
-Axis intelligence is rule-based TypeScript and SQL. There are no LLM APIs or external AI services in the current implementation.
+Everything on this page is rule-based TypeScript and SQL and works without AI. Optional Gemini summaries and the coach chat are covered in [AI Features](ai-features.md).
 
 ---
 
@@ -117,7 +117,6 @@ These ideas are referenced by product direction but are not current behavior:
 - User-configurable volume ceilings.
 - Progressive overload warnings outside the recent-stats panel.
 - Template-based set completion rate.
-- Automated weekly summary generation through `weekly_summaries`.
 - Distance-threshold and suffer-score-median plan matching.
 - User-configurable strength-balance target ranges.
 - Deload detection.

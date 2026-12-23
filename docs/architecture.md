@@ -28,8 +28,9 @@ The app avoids polling for normal sync. A manual sync endpoint exists as a fallb
 | Backend | API routes + Server Actions | Strava OAuth/webhooks, mutations, cache revalidation |
 | Database/Auth | Supabase Postgres, Auth, RLS | User rows, activity storage, auth session handling |
 | Strava API | Direct `fetch` wrapper in `src/lib/strava` | Token refresh, activity fetches, streams, zones |
+| AI (optional) | Direct `fetch` wrapper in `src/lib/gemini` | Summaries and coach chat, using the user's own Gemini key |
 | Charts | Recharts | Stats and training load visualizations |
-| Validation | Server-side guards + Zod dependency | Manual input and API payload consistency |
+| Validation | Server-side guards; Zod in the manual run form | Manual input and API payload consistency |
 | Exercise search | Fuse.js | Client-side exercise filtering |
 | Offline | Custom service worker + IndexedDB | Page/data caching and workout draft recovery |
 
@@ -38,7 +39,7 @@ The app avoids polling for normal sync. A manual sync endpoint exists as a fallb
 ## Auth And Routing
 
 - Supabase Auth handles login and session cookies.
-- `src/proxy.ts` protects app routes and allows `/login`, `/auth/callback`, and `/api/strava/webhook`.
+- `src/proxy.ts` protects app routes and allows `/login`, `/auth/callback`, `/api/strava/webhook`, `/api/notifications/cron` and `/api/v1`. The last three check their own signature, secret or token.
 - Server components and server actions use `@supabase/ssr`.
 - Admin-only operations use `SUPABASE_SECRET_KEY` through `createAdminClient()`.
 
@@ -49,7 +50,7 @@ The app avoids polling for normal sync. A manual sync endpoint exists as a fallb
 - `public/manifest.json` makes the app installable.
 - `public/sw.js` is registered only in production.
 - The service worker cache-firsts static assets, network-firsts pages, caches read-only Strava stream/zone API responses, and handles push notification display/clicks.
-- Workout session drafts are stored in IndexedDB (`axis/session_drafts`) and can be cleared from Settings.
+- Workout session drafts and workouts waiting to sync are stored in IndexedDB (see [Session Flow](session-flow.md)). **Clear offline cache** in Settings does not touch them.
 - Mobile layouts reserve bottom-nav and safe-area space; desktop uses a left sidebar.
 
 ### Push Notifications
@@ -63,6 +64,7 @@ Implemented notification types:
 - Pending Strava workout-link resolution.
 - Same-day pending plan nudge.
 - Weekly review.
+- Weekly coach check-in (needs a Gemini key).
 
 Scheduled notifications are produced by `GET /api/notifications/cron`, which is intended to be called by an external free scheduler such as cron-job.org using `Authorization: Bearer <CRON_SECRET>`.
 On iOS/iPadOS, Web Push requires the PWA to be added to the Home Screen.
@@ -85,6 +87,12 @@ Scheduled notifications are deduped by type and date/week. Repeated manual cron 
 
 ---
 
+## Read-Only API
+
+`/api/v1` lets other apps read a user's data with a personal access token from Settings: `/activities`, `/activities/{id}`, `/workouts`, `/workouts/{id}`, `/body-weight` and `/stats/weekly`. Tokens are stored as SHA-256 hashes and limited to 60 requests a minute.
+
+---
+
 ## Navigation Structure
 
 | Route | Purpose |
@@ -94,7 +102,8 @@ Scheduled notifications are deduped by type and date/week. Repeated manual cron 
 | `/activity/[id]` | Activity detail, editable workouts, run streams |
 | `/log` | Workout session flow, manual run, body weight |
 | `/stats` | Workout, running, body, load, and plan tabs |
-| `/settings` | Profile, units, schedule, Strava, export, offline cache |
+| `/coach` | Goals and AI coach chat |
+| `/settings` | Profile, units, schedule, zones, notifications, Strava, Gemini key, export/import, API tokens |
 
 ---
 
@@ -102,5 +111,5 @@ Scheduled notifications are deduped by type and date/week. Repeated manual cron 
 
 - Single-user product shape; RLS still scopes every user-owned table by `auth.uid()`.
 - No HealthKit dependency; Strava bridges supported devices.
-- No LLM APIs; insights are rule-based SQL and TypeScript.
+- Insights are rule-based SQL and TypeScript. Gemini only writes text from numbers already computed, and everything else works without a key.
 - Strava tokens are currently stored on `profiles`; server routes use them for Strava API requests.

@@ -25,6 +25,7 @@ pace_zones JSONB
 long_run_distance_threshold NUMERIC NOT NULL DEFAULT 16
 display_name TEXT
 onboarding_completed_at TIMESTAMPTZ
+gemini_api_key TEXT
 created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 ```
 
@@ -175,6 +176,12 @@ daily_checkins(id, user_id, date, body_weight, notes, created_at)
 weekly_summaries(id, user_id, week_start, data, created_at)
 pending_strava_links(id, user_id, strava_activity_id, strava_data, candidate_ids, created_at)
 antagonist_pairs(pattern_a, pattern_b)
+goals(id, user_id, title, description, metric, target_value, target_unit, target_date, status, created_at, updated_at)
+coach_conversations(id, user_id, title, kind, created_at, updated_at)
+coach_messages(id, conversation_id, user_id, role, content, created_at)
+ai_summaries(id, user_id, summary_type, subject_id, content, model, generated_at, created_at)
+ai_usage_events(id, user_id, model, total_tokens, created_at)
+access_tokens(id, user_id, name, token_prefix, token_hash, last_used_at, revoked_at, ...)
 ```
 
 `activity_details` and `weekly_summaries` exist for flexible detail/summary data, but the current UI primarily reads typed columns on `activities`.
@@ -226,7 +233,7 @@ Validates ownership and workout type, validates the replacement sets, deletes ex
 
 User-owned tables are scoped to `auth.uid()`:
 
-- Direct ownership: `profiles`, `activities`, `weekly_schedule`, `daily_checkins`, `weekly_summaries`, `schedule_overrides`, `planned_slots`, `pending_strava_links`
+- Direct ownership: `profiles`, `activities`, `weekly_schedule`, `daily_checkins`, `weekly_summaries`, `schedule_overrides`, `planned_slots`, `pending_strava_links`, `goals`, `coach_conversations`, `coach_messages`, `ai_summaries`, `ai_usage_events`, `access_tokens`
 - Indirect ownership through `activities`: `activity_details`, `session_sets`
 - Global read-mostly tables: `exercises`, `antagonist_pairs`, `day_types`
 

@@ -1,6 +1,6 @@
 # Screen Specifications
 
-Main authenticated routes are Dashboard, Activity, Log, Stats, and Settings.
+Main authenticated routes are Dashboard, Activity, Log, Stats, Coach, and Settings.
 
 ---
 
@@ -10,6 +10,7 @@ Weekly overview for the signed-in user.
 
 - **Weekly stats summary:** run distance, workout count, lifted volume, and body-weight delta.
 - **Weekly adherence:** current week plan completion from `planned_slots`/adherence logic.
+- **Weekly summary:** AI-written recap, generated on request. Needs a Gemini key.
 - **Calendar streak:** current-month calendar with active-day intensity and streak count. Planned rest/skip days can satisfy the calendar where appropriate.
 - **Planned sessions:** workout/cardio checklist from `weekly_schedule` plus `schedule_overrides`. Tapping a pill opens an override modal for that date/slot.
 - **Weekly muscle coverage:** front/back heatmap for primary muscles trained this week.
@@ -47,6 +48,7 @@ When one Strava activity could match multiple workouts, Activity surfaces a reso
 Primary manual input surface.
 
 - **Today's plan:** workout/cardio slots for the current date, after overrides.
+- **Waiting to sync:** finished workouts that have not reached the server yet, with a manual retry.
 - **Resume draft:** appears when an active or saved workout draft exists.
 - **Start Workout Session:** opens the full session flow.
 - **Log Run:** imports recent Strava activities or saves a manual run.
@@ -103,13 +105,28 @@ Time filter: Week / Month / Year / All.
 
 ---
 
+## Coach
+
+- **Goals:** create, complete, abandon or delete goals with an optional metric, target and date.
+- **Chat:** conversations with the AI coach, which can also create goals when asked. Needs a Gemini key.
+- **Weekly check-in:** the coach's weekly note, kept in its own conversation.
+
+See [AI Features](ai-features.md).
+
+---
+
 ## Settings
+
+`SettingsClient.tsx` holds the layout and the state sections share. Each section is its own file in `src/components/settings/`.
 
 - **Weekly schedule:** Sunday-first display with separate Workout and Cardio selectors. Stored with ISO `day_of_week` values.
 - **Schedule summary:** strength days, cardio days, active days, full rest days, and weekly muscle-focus heatmap.
+- **Heart rate and Pace:** zone method, draggable zone dividers and suggestions.
 - **Profile:** display name override.
 - **Preferences:** units and accent color.
-- **Notifications:** opt-in push subscription, today plan reminder, pending Strava links, plan nudge, and weekly review timing.
+- **Notifications:** opt-in push subscription, today plan reminder, pending Strava links, plan nudge, weekly review, and coach check-in timing.
 - **Strava:** connect/disconnect state.
+- **AI summaries:** Gemini key and usage against the free-tier limits.
 - **Data & Storage:** JSON/CSV export and import (training data, goals, and coach chats) and offline-cache clearing.
+- **API access:** create and revoke read-only access tokens.
 - **Account:** sign out.
