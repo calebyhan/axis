@@ -6,6 +6,7 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { refreshStravaToken } from "@/lib/strava/token";
 import { buildActivityRow, mapStravaSportType } from "@/lib/strava/activity-row";
+import { removeStravaActivity } from "@/lib/strava/remove-activity";
 import { sendNotificationToUser } from "@/lib/notifications/send";
 import { autoGenerateRunSummary } from "@/lib/ai/auto-generate";
 import {
@@ -220,18 +221,7 @@ async function processWebhookEvent(payload: StravaWebhookPayload) {
   if (payload.object_type !== "activity") return;
 
   if (payload.aspect_type === "delete") {
-    await Promise.all([
-      supabase
-        .from("activities")
-        .delete()
-        .eq("user_id", profile.id)
-        .eq("strava_activity_id", payload.object_id),
-      supabase
-        .from("pending_strava_links")
-        .delete()
-        .eq("user_id", profile.id)
-        .eq("strava_activity_id", payload.object_id),
-    ]);
+    await removeStravaActivity(supabase, profile.id, payload.object_id);
     revalidatePath("/dashboard");
     revalidatePath("/activity");
     return;
@@ -258,15 +248,8 @@ async function processWebhookEvent(payload: StravaWebhookPayload) {
     { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" }
   );
   if (!activityRes.ok) {
-    if (activityRes.status === 403 || activityRes.status === 404) {
-      await supabase
-        .from("activities")
-        .delete()
-        .eq("user_id", profile.id)
-        .eq("strava_activity_id", payload.object_id);
-      revalidatePath("/dashboard");
-      revalidatePath("/activity");
-    }
+    // Never delete here: a 403 or 404 can also mean an expired subscription, a scope problem or a
+    // moved API. Real deletions and privacy changes arrive as their own "delete" event.
     console.error("[webhook] Strava activity fetch failed", {
       status: activityRes.status,
       activityId: payload.object_id,

@@ -85,7 +85,8 @@ The POST handler:
 Processing behavior:
 
 - Athlete deauthorization clears stored Strava tokens.
-- Activity delete removes matching feed rows and pending workout links.
+- Activity delete removes matching runs and rides and pending workout links. A linked workout stays, and loses its Strava ID, heart rate, calories and suffer score.
+- A failed activity fetch (401, 403, 404, 5xx) never changes stored rows. Real deletions and privacy changes arrive as `delete` events.
 - Activity create/update fetches the full activity from Strava.
 - Supported runs/rides upsert into `activities`.
 - Unsupported activities are checked as possible workout biometric sources.
