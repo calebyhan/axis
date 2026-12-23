@@ -27,7 +27,7 @@ Chronological feed of Strava runs/rides, manual runs, and workouts.
 
 - Route thumbnail when `summary_polyline` exists.
 - Distance, duration, pace/speed context, heart rate, suffer score, elevation/cadence where available.
-- Detail view includes full map, splits, best efforts, HR/stream charts, and zone overlays when available.
+- Detail view includes full map (Leaflet with [OpenFreeMap](https://openfreemap.org) dark vector tiles, no API key; keep the credit visible), splits, best efforts, HR/stream charts, and zone overlays when available.
 
 ### Workout Cards
 
