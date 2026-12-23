@@ -18,6 +18,8 @@ export const metadata: Metadata = {
   title: "Axis",
   description: "Personal athletic dashboard",
   manifest: "/manifest.json",
+  // iOS ignores SVG and manifest icons for the Home Screen.
+  icons: { icon: "/icon.svg", apple: { url: "/icons/apple-touch-icon.png", sizes: "180x180" } },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
