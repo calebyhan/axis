@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getGeminiUsageSummary } from "@/lib/gemini/usage";
 import { SettingsClient } from "@/components/settings/SettingsClient";
+import { toSettingsProfile } from "@/components/settings/settings-profile";
 
 export default async function SettingsPage({
   searchParams,
@@ -56,7 +57,7 @@ export default async function SettingsPage({
         </div>
       </div>
       <SettingsClient
-        profile={profile ? { ...profile, gemini_api_key: null } : null}
+        profile={profile ? toSettingsProfile(profile) : null}
         schedule={schedule ?? []}
         dayTypes={dayTypes ?? []}
         notificationPreferences={notificationPreferences}

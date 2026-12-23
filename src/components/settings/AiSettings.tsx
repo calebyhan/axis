@@ -54,8 +54,8 @@ export function AiSettings({ keySet, usage }: {
           </div>
           <div className="mt-0.5 text-[0.8125rem] leading-relaxed text-muted">
             {keySet
-              ? "Used only for your own AI run, workout, and weekly summaries. Never shared."
-              : "Add a free Gemini API key to enable AI-generated summaries."}
+              ? "Used for your summaries and coach. Your training data is sent to Google's Gemini to write them."
+              : "Add a free Gemini API key for summaries and a coach. Your training data is then sent to Google's Gemini to write them."}
           </div>
         </div>
         {keySet && usage && (

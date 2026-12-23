@@ -12,14 +12,15 @@ import { ScheduleSettings } from "@/components/settings/ScheduleSettings";
 import { Section } from "@/components/settings/Section";
 import { StravaSettings } from "@/components/settings/StravaSettings";
 import type { SaveStatus } from "@/components/settings/save-status";
+import type { SettingsProfile } from "@/components/settings/settings-profile";
 import { HRZonesSettings } from "@/components/settings/zones/HRZonesSettings";
 import { PaceZonesSettings } from "@/components/settings/zones/PaceZonesSettings";
 import type { ZoneSuggestionsResponse } from "@/components/settings/zones/types";
 import type { GeminiUsageSummary } from "@/lib/gemini/usage";
-import type { AccessTokenSummary, DayType, NotificationPreferences, Profile, WeeklyScheduleRow } from "@/types";
+import type { AccessTokenSummary, DayType, NotificationPreferences, WeeklyScheduleRow } from "@/types";
 
 interface Props {
-  profile: Profile | null;
+  profile: SettingsProfile | null;
   schedule: WeeklyScheduleRow[];
   dayTypes: DayType[];
   notificationPreferences: NotificationPreferences | null;
