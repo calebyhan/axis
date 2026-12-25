@@ -25,6 +25,7 @@ function startWorker(network: (request: Request) => Promise<Response>) {
   const stores = new Map<string, FakeCache>();
   const listeners = new Map<string, Listener>();
   const messages: Record<string, unknown>[] = [];
+  const skipWaiting = vi.fn(async () => {});
   const open = async (name: string) => {
     if (!stores.has(name)) stores.set(name, new FakeCache());
     return stores.get(name)!;
@@ -32,7 +33,7 @@ function startWorker(network: (request: Request) => Promise<Response>) {
   const self = {
     location: { origin: ORIGIN },
     addEventListener: (type: string, listener: Listener) => listeners.set(type, listener),
-    skipWaiting: async () => {},
+    skipWaiting,
     clients: { claim: async () => {}, matchAll: async () => [{ postMessage: (message: Record<string, unknown>) => messages.push(message) }] },
   };
   runInNewContext(source, {
@@ -45,6 +46,7 @@ function startWorker(network: (request: Request) => Promise<Response>) {
   return {
     open,
     messages,
+    skipWaiting,
     settle: () => Promise.all(background),
     async request(path: string, { navigate = false, headers = {} }: { navigate?: boolean; headers?: Record<string, string> } = {}) {
       const request = new Request(ORIGIN + path, { headers });
@@ -149,8 +151,33 @@ describe("pages on a weak signal", () => {
   });
 });
 
+describe("updating to a new version", () => {
+  it("waits for the app to close, because taking over cuts off whatever is loading", async () => {
+    const worker = startWorker(async () => page("fresh"));
+    await worker.fire("install");
+    expect(worker.skipWaiting).not.toHaveBeenCalled();
+  });
+
+  it("does not hold up the app to clean up old files", async () => {
+    const worker = startWorker(async () => page("code"));
+    const files = await worker.open("axis-pwa-v3-static");
+    await files.put(ORIGIN + "/_next/static/chunks/a.js", page("code"));
+    const rewrite = vi.spyOn(files, "put");
+    await worker.fire("activate");
+    expect(rewrite).not.toHaveBeenCalled();
+  });
+});
+
 describe("saved files", () => {
   const chunk = "/_next/static/chunks/a.js";
+  const appStarted = (worker: ReturnType<typeof startWorker>) =>
+    worker.fire("message", { data: { type: "AXIS_PAGE_STATUS", url: ORIGIN + "/dashboard" }, source: { postMessage: () => {} } });
+
+  it("still shows a page that could not be saved, such as when storage is full", async () => {
+    const worker = startWorker(async () => page("fresh"));
+    (await worker.open("axis-pwa-v3-pages")).put = async () => { throw new DOMException("full", "QuotaExceededError"); };
+    expect(await (await worker.request("/stats", { navigate: true }))!.text()).toBe("fresh");
+  });
 
   it("serves app files from the cache", async () => {
     const network = vi.fn(async () => page("code"));
@@ -172,7 +199,7 @@ describe("saved files", () => {
       await worker.request(chunk).then((response) => response);
       await worker.settle();
     }
-    await worker.fire("activate");
+    await appStarted(worker);
 
     const files = (await (await worker.open("axis-pwa-v3-static")).keys()).map((request) => new URL(request.url).pathname);
     expect(files).toEqual([chunk]);
@@ -182,7 +209,7 @@ describe("saved files", () => {
     const worker = startWorker(async () => page("code"));
     const files = await worker.open("axis-pwa-v3-static");
     await files.put(ORIGIN + chunk, page("code"));
-    await worker.fire("activate");
+    await appStarted(worker);
     expect(await files.keys()).toHaveLength(1);
   });
 

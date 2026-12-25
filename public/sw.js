@@ -33,12 +33,12 @@ const MAX_SAVED_DATA = 60;
  */
 const savedPages = new Map();
 
+let cleanedUp = false;
+
+// No skipWaiting(): an update waits until the app is closed. Taking over a running app makes Safari
+// drop the files the old worker was loading, and the page being opened fails.
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(STATIC_CACHE)
-      .then((cache) => cache.addAll(STATIC_ASSETS))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil(caches.open(STATIC_CACHE).then((cache) => cache.addAll(STATIC_ASSETS)));
 });
 
 self.addEventListener("activate", (event) => {
@@ -47,7 +47,6 @@ self.addEventListener("activate", (event) => {
       .then((keys) => Promise.all(
         keys.flatMap((key) => !key.startsWith(CACHE_VERSION) ? [caches.delete(key)] : [])
       ))
-      .then(removeUnusedStatic)
       .then(() => self.clients.claim())
   );
 });
@@ -92,6 +91,11 @@ self.addEventListener("message", (event) => {
     if (state === "updated") {
       savedPages.delete(url);
       event.source?.postMessage({ type: "AXIS_PAGE_UPDATED", url });
+    }
+    // Here rather than in "activate", which holds up every request until it is done.
+    if (!cleanedUp) {
+      cleanedUp = true;
+      event.waitUntil(removeUnusedStatic().catch(() => {}));
     }
     return;
   }
@@ -236,6 +240,11 @@ async function trimCache(cache, max, matches = () => true) {
   await Promise.all(requests.slice(0, Math.max(0, requests.length - max)).map((request) => cache.delete(request)));
 }
 
+/** Saving can fail, for example when storage is full. The response itself is still good then. */
+function trySave(cache, request, response) {
+  return cache.put(request, response).then(() => true, () => false);
+}
+
 /** Resolves to null if `promise` has not settled after `ms`. Rejections pass through. */
 function within(promise, ms) {
   let timer;
@@ -249,8 +258,7 @@ async function networkFirstJson(event) {
   const cached = await cache.match(request);
 
   const network = fetch(request).then(async (response) => {
-    if (isCacheable(response)) {
-      await cache.put(request, response.clone());
+    if (isCacheable(response) && await trySave(cache, request, response.clone())) {
       await trimCache(cache, MAX_SAVED_DATA);
     }
     return response;
@@ -269,11 +277,8 @@ async function networkFirstPage(event) {
   savedPages.delete(page);
 
   const network = fetch(request).then(async (response) => {
-    const saved = isCacheable(response);
-    if (saved) {
-      await cache.put(request, response.clone());
-      if (!isNavigation) await trimCache(cache, MAX_SAVED_NAVIGATIONS, isInAppNavigation);
-    }
+    const saved = isCacheable(response) && await trySave(cache, request, response.clone());
+    if (saved && !isNavigation) await trimCache(cache, MAX_SAVED_NAVIGATIONS, isInAppNavigation);
     if (savedPages.has(page)) await finishSavedPage(page, saved);
     return response;
   });
