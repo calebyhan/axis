@@ -20,7 +20,7 @@ function fakeQuery(name: string) {
       return Promise.resolve(result).then(resolve);
     },
   };
-  for (const method of ["select", "order", "range", "eq", "in", "not", "gte", "lt", "lte", "upsert"]) query[method] = () => query;
+  for (const method of ["select", "order", "range", "eq", "in", "not", "gte", "lt", "lte", "upsert", "abortSignal"]) query[method] = () => query;
   return query;
 }
 

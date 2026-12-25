@@ -7,6 +7,7 @@ const db = vi.hoisted(() => ({
   requests: [] as string[],
   failing: new Set<string>(),
   memo: new Map<unknown, unknown>(),
+  reads: new Map<string, unknown>(),
 }));
 
 function valueAt(row: Row, path: string): unknown {
@@ -23,6 +24,8 @@ function fakeQuery(table: string) {
   const filters: ((row: Row) => boolean)[] = [];
   let inserts: Row[] | null = null;
   let single = false;
+  let url = table;
+  let hasSignal = false;
 
   function run() {
     db.requests.push(`${inserts ? "write" : "read"} ${table}`);
@@ -32,19 +35,24 @@ function fakeQuery(table: string) {
       rows.push(...inserts.map((row, i) => ({ id: `${table}-${rows.length + i}`, ...row })));
       return { data: null, error: null };
     }
+    // During a page render React answers a repeated identical read from memory, unless it has a signal.
+    if (!hasSignal && db.reads.has(url)) return db.reads.get(url);
     const matches = rows.filter((row) => filters.every((filter) => filter(row)));
-    return { data: single ? matches[0] ?? null : matches, error: null };
+    const result = { data: single ? matches[0] ?? null : matches, error: null };
+    db.reads.set(url, result);
+    return result;
   }
 
-  const where = (filter: (row: Row) => boolean) => { filters.push(filter); return query; };
+  const where = (filter: (row: Row) => boolean, key = "") => { url += key; filters.push(filter); return query; };
   const query = {
-    select: () => query,
+    select: (columns = "*") => { url += `?${columns}`; return query; },
+    abortSignal: () => { hasSignal = true; return query; },
     order: () => query,
     range: () => query,
     upsert: (rows: Row[]) => { inserts = rows; return query; },
-    eq: (column: string, value: unknown) => where((row) => valueAt(row, column) === value),
-    gte: (column: string, value: unknown) => where((row) => comparable(valueAt(row, column)) >= comparable(value)),
-    lte: (column: string, value: unknown) => where((row) => comparable(valueAt(row, column)) <= comparable(value)),
+    eq: (column: string, value: unknown) => where((row) => valueAt(row, column) === value, `&eq.${column}.${value}`),
+    gte: (column: string, value: unknown) => where((row) => comparable(valueAt(row, column)) >= comparable(value), `&gte.${column}.${value}`),
+    lte: (column: string, value: unknown) => where((row) => comparable(valueAt(row, column)) <= comparable(value), `&lte.${column}.${value}`),
     single: () => { single = true; return query; },
     maybeSingle: () => { single = true; return query; },
     then: (resolve: (value: unknown) => unknown) => Promise.resolve(run()).then(resolve),
@@ -78,6 +86,7 @@ const { getDashboardData } = await import("@/lib/queries/dashboard");
 async function visit() {
   db.requests = [];
   db.memo.clear();
+  db.reads.clear();
   return getDashboardData();
 }
 

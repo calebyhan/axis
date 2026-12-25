@@ -150,6 +150,8 @@ export async function getPlannedSlotSnapshotsInRange(
   const firstWeekStart = localDateStr(weekStarts[0]);
   const lastWeekStart = localDateStr(weekStarts[weekStarts.length - 1]);
   const supabase = await createClient();
+  // React answers a repeated identical read from memory while rendering a page, which would hide the
+  // rows added below. Requests with a signal are left alone.
   const readSnapshots = () => fetchAllRows(() =>
     supabase
       .from("planned_slots")
@@ -157,6 +159,7 @@ export async function getPlannedSlotSnapshotsInRange(
       .gte("week_start", firstWeekStart)
       .lte("week_start", lastWeekStart)
       .order("id")
+      .abortSignal(new AbortController().signal)
   );
 
   const [user, { schedule, dayTypeMap }, existingRes, overridesRes] = await Promise.all([
