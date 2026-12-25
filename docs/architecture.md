@@ -49,7 +49,10 @@ The app avoids polling for normal sync. A manual sync endpoint exists as a fallb
 
 - `public/manifest.json` makes the app installable.
 - `public/sw.js` is registered only in production.
-- The service worker cache-firsts static assets, network-firsts pages, caches read-only Strava stream/zone API responses, and handles push notification display/clicks.
+- The service worker (`public/sw.js`) serves static assets from cache first and pages from the network first, caches read-only Strava stream/zone API responses, and handles push notification display/clicks.
+- On a slow connection it stops waiting and uses the saved copy, if there is one: after 3 seconds for page loads and Strava data, 8 seconds for in-app navigation. The network request carries on and updates the saved copy. `SavedCopyNotice` tells the user the page is a saved copy and refreshes it once when the newer version arrives.
+- App files not used for 30 days are removed when a new service worker activates. Saved in-app navigations and Strava data are each capped at 60 entries.
+- Raising `CACHE_VERSION` deletes every saved page, so only do it when old copies would break.
 - Workout session drafts and workouts waiting to sync are stored in IndexedDB (see [Session Flow](session-flow.md)). **Clear offline cache** in Settings does not touch them.
 - Mobile layouts reserve bottom-nav and safe-area space; desktop uses a left sidebar.
 

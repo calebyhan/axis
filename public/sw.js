@@ -15,6 +15,24 @@ const STATIC_ASSETS = [
 
 const SAME_ORIGIN = self.location.origin;
 
+// How long to wait for the network when a saved copy could be shown instead.
+const PAGE_WAIT_MS = 3000;
+// In-app navigation falls back to a full page load, which is more disruptive, so it waits longer.
+const RSC_WAIT_MS = 8000;
+const DATA_WAIT_MS = 3000;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const STATIC_UNUSED_MS = 30 * DAY_MS;
+const LAST_USED_HEADER = "x-axis-last-used";
+const MAX_SAVED_NAVIGATIONS = 60;
+const MAX_SAVED_DATA = 60;
+
+/**
+ * Pages opened from a saved copy: "waiting" for the network, or "updated" once a newer version is
+ * saved. Kept until the page asks, because the newer version can arrive before the app has started.
+ */
+const savedPages = new Map();
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(STATIC_CACHE)
@@ -29,6 +47,7 @@ self.addEventListener("activate", (event) => {
       .then((keys) => Promise.all(
         keys.flatMap((key) => !key.startsWith(CACHE_VERSION) ? [caches.delete(key)] : [])
       ))
+      .then(removeUnusedStatic)
       .then(() => self.clients.claim())
   );
 });
@@ -42,17 +61,17 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== SAME_ORIGIN) return;
 
   if (isStaticAsset(url)) {
-    event.respondWith(cacheFirst(request, STATIC_CACHE));
+    event.respondWith(cacheFirst(event, STATIC_CACHE));
     return;
   }
 
   if (isNavigationLikeRequest(request, url)) {
-    event.respondWith(networkFirstPage(request));
+    event.respondWith(networkFirstPage(event));
     return;
   }
 
   if (isCacheableDataRequest(request, url)) {
-    event.respondWith(networkFirstJson(request));
+    event.respondWith(networkFirstJson(event));
   }
 });
 
@@ -63,6 +82,17 @@ self.addEventListener("message", (event) => {
         event.source?.postMessage({ type: "AXIS_CACHE_CLEARED" });
       })
     );
+    return;
+  }
+
+  if (event.data?.type === "AXIS_PAGE_STATUS") {
+    const { url } = event.data;
+    const state = savedPages.get(url);
+    if (state === "waiting") event.source?.postMessage({ type: "AXIS_PAGE_SAVED", url });
+    if (state === "updated") {
+      savedPages.delete(url);
+      event.source?.postMessage({ type: "AXIS_PAGE_UPDATED", url });
+    }
     return;
   }
 
@@ -160,53 +190,135 @@ function isCacheableDataRequest(request, url) {
   );
 }
 
-async function cacheFirst(request, cacheName) {
+async function cacheFirst(event, cacheName) {
+  const { request } = event;
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
-  if (cached) return cached;
+  if (cached) {
+    if (Date.now() - lastUsed(cached) > DAY_MS) event.waitUntil(putStamped(cache, request, cached.clone()));
+    return cached;
+  }
 
   const response = await fetch(request);
   if (isCacheable(response)) {
-    cache.put(request, response.clone());
+    event.waitUntil(putStamped(cache, request, response.clone()));
   }
   return response;
 }
 
-async function networkFirstJson(request) {
-  const cache = await caches.open(DATA_CACHE);
+function lastUsed(response) {
+  return Number(response.headers.get(LAST_USED_HEADER)) || 0;
+}
 
-  try {
-    const response = await fetch(request);
-    if (isCacheable(response)) {
-      cache.put(request, response.clone());
-    }
-    return response;
-  } catch {
-    const cached = await cache.match(request);
-    if (cached) return cached;
-    return Response.error();
+async function putStamped(cache, request, response) {
+  const headers = new Headers(response.headers);
+  headers.set(LAST_USED_HEADER, String(Date.now()));
+  await cache.put(request, new Response(response.body, { status: response.status, headers }));
+}
+
+/** Every deploy adds new app files under new names, so files nobody uses any more have to go. */
+async function removeUnusedStatic() {
+  const cache = await caches.open(STATIC_CACHE);
+  for (const request of await cache.keys()) {
+    if (!new URL(request.url).pathname.startsWith("/_next/static/")) continue;
+    const response = await cache.match(request);
+    if (!response) continue;
+    const used = lastUsed(response);
+    // Saved before dates were recorded: start counting from now.
+    if (!used) await putStamped(cache, request, response);
+    else if (Date.now() - used > STATIC_UNUSED_MS) await cache.delete(request);
   }
 }
 
-async function networkFirstPage(request) {
-  const cache = await caches.open(PAGE_CACHE);
+/** Drops the oldest entries that `matches` accepts until at most `max` are left. */
+async function trimCache(cache, max, matches = () => true) {
+  const requests = (await cache.keys()).filter(matches);
+  await Promise.all(requests.slice(0, Math.max(0, requests.length - max)).map((request) => cache.delete(request)));
+}
 
-  try {
-    const response = await fetch(request);
+/** Resolves to null if `promise` has not settled after `ms`. Rejections pass through. */
+function within(promise, ms) {
+  let timer;
+  const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve(null), ms); });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+async function networkFirstJson(event) {
+  const { request } = event;
+  const cache = await caches.open(DATA_CACHE);
+  const cached = await cache.match(request);
+
+  const network = fetch(request).then(async (response) => {
     if (isCacheable(response)) {
-      cache.put(request, response.clone());
+      await cache.put(request, response.clone());
+      await trimCache(cache, MAX_SAVED_DATA);
     }
     return response;
-  } catch {
-    const cached = await cache.match(request);
-    if (cached) return cached;
+  });
+  if (!cached) return network.catch(() => Response.error());
 
-    if (request.mode === "navigate") {
-      return caches.match("/offline.html");
+  event.waitUntil(network.catch(() => {}));
+  return (await within(network, DATA_WAIT_MS).catch(() => null)) ?? cached;
+}
+
+async function networkFirstPage(event) {
+  const { request } = event;
+  const cache = await caches.open(PAGE_CACHE);
+  const isNavigation = request.mode === "navigate";
+  const page = pageUrl(request.url);
+  savedPages.delete(page);
+
+  const network = fetch(request).then(async (response) => {
+    const saved = isCacheable(response);
+    if (saved) {
+      await cache.put(request, response.clone());
+      if (!isNavigation) await trimCache(cache, MAX_SAVED_NAVIGATIONS, isInAppNavigation);
     }
+    if (savedPages.has(page)) await finishSavedPage(page, saved);
+    return response;
+  });
+  let pending = true;
+  event.waitUntil(network.catch(() => finishSavedPage(page, false)).finally(() => { pending = false; }));
 
-    return Response.error();
+  const cached = await cache.match(request);
+  if (cached) {
+    const response = await within(network, isNavigation ? PAGE_WAIT_MS : RSC_WAIT_MS).catch(() => null);
+    if (response) return response;
+    if (pending) savedPages.set(page, "waiting");
+    return cached;
   }
+
+  if (!isNavigation && await cache.match(page)) {
+    // An error makes the app load the page in full, which the saved copy above can answer.
+    return (await within(network, RSC_WAIT_MS).catch(() => null)) ?? Response.error();
+  }
+
+  try {
+    return await network;
+  } catch {
+    return (isNavigation && await caches.open(STATIC_CACHE).then((files) => files.match("/offline.html"))) || Response.error();
+  }
+}
+
+function isInAppNavigation(request) {
+  return new URL(request.url).searchParams.has("_rsc");
+}
+
+/** The address of the full page behind any request for it. */
+function pageUrl(requestUrl) {
+  const url = new URL(requestUrl);
+  url.searchParams.delete("_rsc");
+  return url.href;
+}
+
+async function finishSavedPage(page, updated) {
+  if (!updated) {
+    savedPages.delete(page);
+    return;
+  }
+  savedPages.set(page, "updated");
+  const clients = await self.clients.matchAll({ type: "window" });
+  for (const client of clients) client.postMessage({ type: "AXIS_PAGE_UPDATED", url: page });
 }
 
 function isCacheable(response) {

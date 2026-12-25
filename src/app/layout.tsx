@@ -4,6 +4,7 @@ import "./globals.css";
 import { getUserAccentColor } from "@/lib/queries/profile";
 import { ServiceWorkerRegistration } from "@/components/pwa/ServiceWorkerRegistration";
 import { OfflineBanner } from "@/components/pwa/OfflineBanner";
+import { SavedCopyNotice } from "@/components/pwa/SavedCopyNotice";
 import { TimeZoneSync } from "@/components/TimeZoneSync";
 
 // Figures only; words use the system font. See .figure in globals.css.
@@ -53,6 +54,7 @@ export default async function RootLayout({
         <TimeZoneSync />
         <ServiceWorkerRegistration />
         <OfflineBanner />
+        <SavedCopyNotice />
         {children}
       </body>
     </html>
