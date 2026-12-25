@@ -14,6 +14,23 @@ export function normalizeTimeZone(timeZone: string | null | undefined): string |
   }
 }
 
+/** Creating an Intl formatter is far slower than using one, and long histories format thousands of dates. */
+const dateKeyFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function dateKeyFormatter(timeZone: string): Intl.DateTimeFormat {
+  let formatter = dateKeyFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone: safeTimeZone(timeZone),
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    dateKeyFormatters.set(timeZone, formatter);
+  }
+  return formatter;
+}
+
 export function safeTimeZone(
   timeZone: string | null | undefined,
   fallback = DEFAULT_TIME_ZONE
@@ -37,12 +54,7 @@ function dateKeyParts(dateKey: string): { year: number; month: number; day: numb
 
 export function zonedDateKey(value: string | Date, timeZone: string): string {
   const date = dateFromInput(value);
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: safeTimeZone(timeZone),
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
+  const parts = dateKeyFormatter(timeZone).formatToParts(date);
   const lookup = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   return `${lookup.year}-${lookup.month}-${lookup.day}`;
 }

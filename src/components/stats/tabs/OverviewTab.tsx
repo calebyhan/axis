@@ -15,7 +15,7 @@ import { Stat, StatGroup } from "@/components/ui/Stat";
 import type { ReactNode } from "react";
 import { CHART_LINE_TOOLTIP_PROPS, CHART_TOOLTIP_PROPS, CHART_GRID_PROPS, CHART_TICK, formatChartDate } from "@/components/stats/chartTheme";
 import { getStatsChartBucketDateKey, type TimeRange } from "@/lib/stats-ranges";
-import type { StatsOverviewSnapshot, WorkoutPersonalRecord } from "@/lib/queries/stats";
+import type { StatsOverviewSnapshot, TrainingAdvice, WorkoutPersonalRecord } from "@/lib/queries/stats";
 import type { StrengthBalanceSummary } from "@/lib/strength-balance";
 import type { TrainingLoadPoint } from "@/lib/training-load";
 import type { AdherenceWeek } from "@/lib/adherence";
@@ -67,6 +67,7 @@ interface Props {
   runChartData: { date: string; dist: number }[];
   bodyChartData: { date: string; body_weight: number; rolling: number }[];
   trainingLoad: TrainingLoadPoint[];
+  advice: TrainingAdvice;
   adherence: AdherenceWeek[];
   personalRecords: RunningPersonalRecord[];
   latestLoad: TrainingLoadPoint | null;
@@ -275,6 +276,7 @@ function buildSignals({
   workoutPersonalRecords,
   personalRecords,
   latestLoad,
+  advice,
   trendBadge,
 }: {
   current: StatsOverviewSnapshot;
@@ -284,12 +286,33 @@ function buildSignals({
   workoutPersonalRecords: WorkoutPersonalRecord[];
   personalRecords: RunningPersonalRecord[];
   latestLoad: TrainingLoadPoint | null;
+  advice: TrainingAdvice;
   trendBadge: { label: string; color: string };
 }): Signal[] {
   const signals: Signal[] = [];
   const volumeDelta = percentDelta(current.totalVolume, previous?.totalVolume);
   const runDelta = percentDelta(current.runDistanceKm, previous?.runDistanceKm);
   const balanceNudge = workoutSummary.strengthBalance.nudges[0];
+
+  if (advice.deload?.recommended) {
+    signals.push({
+      tone: "attention",
+      label: "Recovery",
+      value: "Deload due",
+      detail: `${advice.deload.reasons.join(" ")} See the Plan tab for a target.`,
+    });
+  }
+
+  if (advice.stalledLifts.length > 0) {
+    const names = advice.stalledLifts.slice(0, 3).map((lift) => lift.name).join(", ");
+    const more = advice.stalledLifts.length - 3;
+    signals.push({
+      tone: "attention",
+      label: "Stalled lifts",
+      value: String(advice.stalledLifts.length),
+      detail: more > 0 ? `${names} and ${more} more.` : `${names}.`,
+    });
+  }
 
   if (plan.rate !== null) {
     signals.push({
@@ -327,7 +350,7 @@ function buildSignals({
     });
   }
 
-  if (latestLoad && latestLoad.tsb < -10) {
+  if (!advice.deload?.recommended && latestLoad && latestLoad.tsb < -10) {
     signals.push({
       tone: latestLoad.tsb < -30 ? "attention" : "neutral",
       label: "Load",
@@ -472,6 +495,7 @@ export default function OverviewTab({
   runChartData,
   bodyChartData,
   trainingLoad,
+  advice,
   adherence,
   personalRecords,
   latestLoad,
@@ -479,7 +503,7 @@ export default function OverviewTab({
   trendBadge,
 }: Props) {
   const plan = summarizeAdherence(adherence);
-  const signals = buildSignals({ current, previous, plan, workoutSummary, workoutPersonalRecords, personalRecords, latestLoad, trendBadge });
+  const signals = buildSignals({ current, previous, plan, workoutSummary, workoutPersonalRecords, personalRecords, latestLoad, advice, trendBadge });
   const weekTimeline = timeRange === "week" ? buildWeekTimeline(trainingLoad, volumeChartData, runningData, adherence) : [];
   const loadTimeline = timeRange === "week" ? [] : buildGroupedLoadData(timeRange, trainingLoad);
   const topExercise = workoutSummary.topExercises[0] ?? null;

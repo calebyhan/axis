@@ -17,14 +17,13 @@ import type { AdherenceWeek } from "@/lib/adherence";
 import { dateKeyToLocalDate } from "@/lib/time-zone";
 import type { HistoricalPlanCalendarData } from "@/lib/queries/stats";
 import type { TimeRange } from "@/lib/stats-ranges";
-import type { TrainingLoadPoint } from "@/lib/training-load";
-import { computeSuggestedWeeklyLoad, type VolumeRecommendation } from "@/lib/volume-recommendation";
+import type { VolumeRecommendation } from "@/lib/volume-recommendation";
 
 interface Props {
   adherence: AdherenceWeek[];
   planCalendarData: HistoricalPlanCalendarData;
   timeRange: TimeRange;
-  trainingLoad: TrainingLoadPoint[];
+  volumeRecommendation: VolumeRecommendation | null;
 }
 
 const BAND_STYLES: Record<VolumeRecommendation["band"], { label: string; tone: string }> = {
@@ -33,9 +32,8 @@ const BAND_STYLES: Record<VolumeRecommendation["band"], { label: string; tone: s
   deload: { label: "Deload", tone: "text-warn" },
 };
 
-export default function PlanTab({ adherence, planCalendarData, timeRange, trainingLoad }: Props) {
+export default function PlanTab({ adherence, planCalendarData, timeRange, volumeRecommendation }: Props) {
   const latest = adherence[adherence.length - 1] ?? null;
-  const volumeRecommendation = computeSuggestedWeeklyLoad(trainingLoad);
   const todayStr = planCalendarData.todayKey;
   const totals = adherence.reduce(
     (acc, week) => {

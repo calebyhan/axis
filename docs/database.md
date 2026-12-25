@@ -227,6 +227,16 @@ Saving again with the same start time updates that workout and replaces its sets
 
 Validates ownership and workout type, validates the replacement sets, deletes existing sets for the workout, and inserts the replacement set list.
 
+### Stats totals
+
+Fitness and personal records depend on every set ever logged. These return totals so the Stats page does not download them all:
+
+- `workout_totals(p_before)`: one row per workout with set count, volume, and `SUM(reps * weight * rpe)`.
+- `exercise_session_stats(p_from, p_before)`: one row per exercise per workout with sets, volume, the best set by e1RM, and `effort_score`. A null `p_from` starts from the first workout.
+- `exercise_bests_before(p_before)`: best e1RM per exercise before a date, used to tell which sets were records.
+
+They run with the caller's permissions, read only the caller's workouts, and are not available to `anon`. The e1RM and `effort_score` formulas are repeated in `src/lib/e1rm.ts` and `src/lib/lift-progress.ts`, so change both together.
+
 ---
 
 ## RLS

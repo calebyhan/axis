@@ -169,3 +169,7 @@ if (sessions.length < 3) {
 ```
 
 The current session flow passes a 2.5-unit display increment.
+
+### Stall Note
+
+The strip above the set inputs adds a short note when the exercise has stalled. The rules are in [Smart Features](smart-features.md#stalled-lifts).

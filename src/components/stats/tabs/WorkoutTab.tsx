@@ -13,6 +13,7 @@ import { CHART_TOOLTIP_PROPS, CHART_GRID_PROPS, CHART_TICK, formatChartDate } fr
 import { MuscleHeatmap } from "@/components/heatmap/MuscleHeatmap";
 import { BalanceScoreCard } from "@/components/strength/BalanceScoreCard";
 import { Stat } from "@/components/ui/Stat";
+import type { StalledLift } from "@/lib/queries/stats";
 import type { StrengthBalanceSummary } from "@/lib/strength-balance";
 import { weightUnit, formatWeight } from "@/lib/units";
 import { STATS_RANGE_CONTEXT_LABELS, type TimeRange } from "@/lib/stats-ranges";
@@ -32,11 +33,12 @@ interface WorkoutSummary {
 interface Props {
   workoutSummary: WorkoutSummary;
   volumeChartData: { period: string; volume: number }[];
+  stalledLifts: StalledLift[];
   timeRange: TimeRange;
   units: Units;
 }
 
-export default function WorkoutTab({ workoutSummary, volumeChartData, timeRange, units }: Props) {
+export default function WorkoutTab({ workoutSummary, volumeChartData, stalledLifts, timeRange, units }: Props) {
   const activeMuscleCount = Object.values(workoutSummary.muscleCoverage).filter((count) => (count ?? 0) > 0).length;
   const hasMuscleCoverage = activeMuscleCount > 0;
 
@@ -122,6 +124,25 @@ export default function WorkoutTab({ workoutSummary, volumeChartData, timeRange,
           compact
           showInactiveAxes={workoutSummary.totalSets > 0}
         />
+
+        {stalledLifts.length > 0 && (
+          <div className="card p-5">
+            <h3 className="section-title">Stalled lifts</h3>
+            <p className="mt-1 text-[0.8125rem] text-muted">
+              No progress for at least 4 sessions and 3 weeks. Try more reps at a lighter weight, or a close variation.
+            </p>
+            <ul className="mt-3 divide-y divide-line">
+              {stalledLifts.map((lift) => (
+                <li key={lift.exerciseId} className="flex items-baseline justify-between gap-4 py-2.5 last:pb-0">
+                  <span className="min-w-0 truncate text-[0.9375rem] font-medium">{lift.name}</span>
+                  <span className={`shrink-0 text-[0.8125rem] ${lift.slipping ? "text-warn" : "text-muted"}`}>
+                    {lift.slipping ? "Slipping" : "Level"}, {lift.sessions} sessions
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {workoutSummary.topExercises.length > 0 && (
           <div className="mobile-landscape-unspan card p-5 lg:col-span-2">

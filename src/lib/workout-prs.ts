@@ -37,6 +37,8 @@ interface DeriveWorkoutPrOptions {
   startInstant: string | null;
   endExclusiveInstant: string;
   timeZone: string;
+  /** Best e1RM per exercise before the first of `rows`, when `rows` leaves out older workouts. */
+  priorBests?: ReadonlyMap<string, number>;
 }
 
 const EPSILON = 0.0001;
@@ -64,7 +66,7 @@ export function deriveWorkoutPersonalRecords(
   rows: WorkoutPrSetRow[],
   options: DeriveWorkoutPrOptions
 ): WorkoutPersonalRecord[] {
-  const bestByExercise = new Map<string, number>();
+  const bestByExercise = new Map(options.priorBests);
   const recordsByExerciseActivity = new Map<string, WorkoutPersonalRecord>();
 
   for (const row of rows.toSorted(compareRows)) {

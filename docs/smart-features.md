@@ -68,6 +68,35 @@ Stats Load computes:
 - TSB = CTL - ATL.
 - TSB labels: Fresh, Neutral, Fatigued, Overreaching.
 
+### Stalled Lifts
+
+`src/lib/lift-progress.ts` flags a lift that has gone at least 4 sessions and 21 days without improving by 0.5%.
+
+- Each session is scored by its best set: `weight * (1 + (reps + 10 - rpe) / 30)`. This counts reps left in reserve, so the same set at a lower RPE is progress.
+- Only the last 120 days count. After a break of more than 28 days, only the sessions since the break count.
+- Lifts not trained in the last 21 days and lifts logged without weight are ignored.
+- A lift is "slipping" when its last two sessions are both more than 5% below its best, otherwise "level".
+
+Stalled lifts appear on the Stats Overview and Workout tabs, and on the exercise while logging.
+
+### Deload Detection
+
+`src/lib/deload.ts` recommends an easier week when any of these is true:
+
+- **Load spike:** the last 7 days averaged more than 1.5 times the last 28, and were more than 1.2 times a typical (median) week.
+- **Deep fatigue:** TSB is below -20.
+- **Long block:** at least 6 full weeks since an easier one, plus either 2 stalled lifts or TSB below -10. An easier week is one at 70% of the usual load or less.
+
+It needs 28 days of history. TSB is ignored for the first 84 days because fitness starts from zero and has not settled.
+
+### Suggested Weekly Load
+
+The Plan tab suggests a load based on the average of the last 4 full weeks:
+
+- **Deload (60%):** a deload is recommended.
+- **Hold (100%):** TSB is below -10, or the last 7 days averaged more than 1.3 times the last 28.
+- **Add a little (105%):** otherwise.
+
 ### Running Zones
 
 Heart-rate zones are method-based:
@@ -115,11 +144,9 @@ Opt-in Web Push notifications cover:
 These ideas are referenced by product direction but are not current behavior:
 
 - User-configurable volume ceilings.
-- Progressive overload warnings outside the recent-stats panel.
 - Template-based set completion rate.
 - Distance-threshold and suffer-score-median plan matching.
 - User-configurable strength-balance target ranges.
-- Deload detection.
 
 ---
 

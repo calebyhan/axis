@@ -1,9 +1,22 @@
-import { createClient } from "@/lib/supabase/server";
-import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
+import type { AdherenceWeek } from "@/lib/adherence";
+import { classifyTrend, type WeightTrend } from "@/lib/body-weight-trend";
 import type { CalendarActivity, CalendarDatePlan } from "@/lib/calendar";
-import { getUserTimeZone } from "@/lib/queries/profile";
-import { getPlannedSlotSnapshotsInRange, getVisibleStart, snapshotsToDatePlans } from "@/lib/queries/adherence";
-import { addDateKeyDays, dateKeyToLocalDate, formatZonedDate, startOfWeekDateKey, zonedDateKey, zonedDateTimeToUtc } from "@/lib/time-zone";
+import { detectDeload, type DeloadAdvice } from "@/lib/deload";
+import { DEFAULT_MAX_HEART_RATE, resolveActiveHRZones, type HRZone } from "@/lib/hr-zones";
+import { detectStall, PROGRESS_WINDOW_DAYS, type LiftStall } from "@/lib/lift-progress";
+import { addMuscleTagSets, muscleTagSummaries } from "@/lib/muscle-tags";
+import { normalizePaceZones } from "@/lib/pace-zones";
+import { localDateStr } from "@/lib/planner";
+import {
+  adherenceWeekStarts,
+  deriveAdherenceWeeks,
+  getAdherenceHistory,
+  getCurrentWeekAdherence,
+  getPlannedSlotSnapshotsInRange,
+  getVisibleStart,
+  snapshotsToDatePlans,
+} from "@/lib/queries/adherence";
+import { getAuthUser, getUserTimeZone } from "@/lib/queries/profile";
 import {
   getPreviousStatsRangeBounds,
   getStatsChartBucketDateKey,
@@ -12,20 +25,13 @@ import {
   type TimeRange,
 } from "@/lib/stats-ranges";
 import { computeStrengthBalance, strengthInputsFromExerciseSets, type StrengthSetDescriptor } from "@/lib/strength-balance";
-import { addMuscleTagSets, muscleTagSummaries } from "@/lib/muscle-tags";
-import { buildDailyTrainingLoads, computeATLCTLTSB, type DailyLoad } from "@/lib/training-load";
-import { getAdherenceHistory, getCurrentWeekAdherence } from "@/lib/queries/adherence";
-import { classifyTrend, type WeightTrend } from "@/lib/body-weight-trend";
-import {
-  DEFAULT_HR_ZONES,
-  DEFAULT_MAX_HEART_RATE,
-  maxHeartRateToZones,
-  normalizeHRZoneMethod,
-  normalizeHRZones,
-} from "@/lib/hr-zones";
-import { deriveWorkoutPersonalRecords, type WorkoutPersonalRecord, type WorkoutPrSetRow } from "@/lib/workout-prs";
-import { normalizePaceZones } from "@/lib/pace-zones";
-import type { MovementPattern, MuscleGroup, MuscleHeatmapDetails, MuscleTag } from "@/types";
+import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
+import { createClient } from "@/lib/supabase/server";
+import { addDateKeyDays, dateKeyToLocalDate, formatZonedDate, startOfWeekDateKey, zonedDateKey, zonedDateTimeToUtc } from "@/lib/time-zone";
+import { buildDailyTrainingLoads, computeATLCTLTSB, type DailyLoad, type TrainingLoadPoint } from "@/lib/training-load";
+import { computeSuggestedWeeklyLoad, type VolumeRecommendation } from "@/lib/volume-recommendation";
+import { deriveWorkoutPersonalRecords, type WorkoutPersonalRecord } from "@/lib/workout-prs";
+import type { Activity, BestEffort, MovementPattern, MuscleGroup, MuscleHeatmapDetails, MuscleTag } from "@/types";
 
 export type { WorkoutPersonalRecord };
 
@@ -43,6 +49,60 @@ export interface StatsOverviewSnapshot {
   bodyWeightDelta: number | null;
   weighIns: number;
 }
+
+export interface HistoricalPlanCalendarData {
+  activities: CalendarActivity[];
+  datePlans: CalendarDatePlan[];
+  todayKey: string;
+}
+
+export interface StalledLift extends LiftStall {
+  exerciseId: string;
+  name: string;
+}
+
+export interface TrainingAdvice {
+  deload: DeloadAdvice | null;
+  volume: VolumeRecommendation | null;
+  stalledLifts: StalledLift[];
+}
+
+/** One row per workout, from `workout_totals()`. */
+interface WorkoutTotalsRow {
+  activity_id: string;
+  start_time: string;
+  sets: number;
+  volume: number;
+  raw_load: number;
+}
+
+/** One row per exercise in a workout, from `exercise_session_stats()`. */
+interface ExerciseSessionRow {
+  activity_id: string;
+  exercise_id: string;
+  start_time: string;
+  sets: number;
+  volume: number;
+  best_weight: number;
+  best_reps: number;
+  best_set_number: number;
+  best_created_at: string;
+  effort_score: number;
+}
+
+interface ExerciseRow {
+  id: string;
+  name: string;
+  primary_muscles: MuscleGroup[] | null;
+  secondary_muscles: MuscleGroup[] | null;
+  muscle_tags: string[] | null;
+  movement_pattern: MovementPattern;
+}
+
+type StatsActivity = Pick<
+  Activity,
+  "id" | "name" | "type" | "source" | "start_time" | "day_type_id" | "duration" | "distance" | "avg_pace" | "avg_heartrate" | "max_heartrate" | "suffer_score"
+> & { date: string };
 
 function normalizeRelation<T>(raw: unknown): T | null {
   if (!raw) return null;
@@ -71,104 +131,46 @@ function emptyVolumeBuckets(range: TimeRange, startDateKey: string | null, endDa
   return buckets;
 }
 
-export async function getVolumeOverTime(range: TimeRange) {
-  const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
-  const bounds = getStatsRangeBounds(range, timeZone);
+function isRun(activity: { type: string }): boolean {
+  return activity.type === "run" || activity.type === "manual_run";
+}
 
-  const { data, error } = await fetchAllRows(() => {
-    const query = supabase
-      .from("session_sets")
-      .select("reps, weight, activities!inner(start_time, type)")
-      .eq("activities.type", "workout")
-      .lt("activities.start_time", bounds.endExclusiveInstant)
-      .order("id");
-    return bounds.startInstant ? query.gte("activities.start_time", bounds.startInstant) : query;
-  });
-  if (error) console.error("[query] getVolumeOverTime failed", error.message);
-  if (!data) return [];
+function inBounds(instant: string, bounds: StatsRangeBounds): boolean {
+  const time = Date.parse(instant);
+  return (!bounds.startInstant || time >= Date.parse(bounds.startInstant)) && time < Date.parse(bounds.endExclusiveInstant);
+}
+
+function volumeOverTime(workouts: WorkoutTotalsRow[], range: TimeRange, bounds: StatsRangeBounds, timeZone: string) {
+  if (!workouts.some((workout) => workout.volume > 0)) return [];
 
   const volumeByPeriod = emptyVolumeBuckets(range, bounds.startDateKey, bounds.endDateKey);
-  let hasVolume = false;
-
-  for (const s of data) {
-    const actRaw = s.activities as unknown;
-    const act = (Array.isArray(actRaw) ? actRaw[0] : actRaw) as { start_time: string };
-    const dateKey = zonedDateKey(act.start_time, timeZone);
-    const period = getStatsChartBucketDateKey(range, dateKey, bounds.startDateKey);
-    const volume = s.reps * s.weight;
-    if (volume > 0) hasVolume = true;
-    volumeByPeriod.set(period, (volumeByPeriod.get(period) ?? 0) + volume);
+  for (const workout of workouts) {
+    const period = getStatsChartBucketDateKey(range, zonedDateKey(workout.start_time, timeZone), bounds.startDateKey);
+    volumeByPeriod.set(period, (volumeByPeriod.get(period) ?? 0) + workout.volume);
   }
-
-  if (!hasVolume) return [];
 
   return Array.from(volumeByPeriod.entries())
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([period, volume]) => ({ period, volume: Math.round(volume) }));
 }
 
-async function getStatsOverviewSnapshotForBounds(
-  bounds: StatsRangeBounds,
-  timeZone: string
-): Promise<StatsOverviewSnapshot> {
-  const supabase = await createClient();
-
-  const [activitiesRes, setsRes, bodyRes] = await Promise.all([
-    fetchAllRows(() => {
-      const query = supabase
-        .from("activities")
-        .select("type, start_time, distance, avg_pace, avg_heartrate")
-        .in("type", ["workout", "run", "manual_run", "ride"])
-        .lt("start_time", bounds.endExclusiveInstant)
-        .order("id");
-      return bounds.startInstant ? query.gte("start_time", bounds.startInstant) : query;
-    }),
-    fetchAllRows(() => {
-      const query = supabase
-        .from("session_sets")
-        .select("reps, weight, activities!inner(start_time, type)")
-        .eq("activities.type", "workout")
-        .lt("activities.start_time", bounds.endExclusiveInstant)
-        .order("id");
-      return bounds.startInstant ? query.gte("activities.start_time", bounds.startInstant) : query;
-    }),
-    fetchAllRows(() => {
-      const query = supabase
-        .from("daily_checkins")
-        .select("date, body_weight")
-        .lt("date", bounds.endExclusiveDateKey)
-        .order("date")
-        .order("id");
-      return bounds.startDateKey ? query.gte("date", bounds.startDateKey) : query;
-    }),
-  ]);
-
-  if (activitiesRes.error) console.error("[query] getStatsOverviewSnapshot activities failed", activitiesRes.error.message);
-  if (setsRes.error) console.error("[query] getStatsOverviewSnapshot sets failed", setsRes.error.message);
-  if (bodyRes.error) console.error("[query] getStatsOverviewSnapshot body failed", bodyRes.error.message);
-
-  const activities = (activitiesRes.data ?? []) as {
-    type: string;
-    start_time: string;
-    distance: number | null;
-    avg_pace: number | null;
-    avg_heartrate: number | null;
-  }[];
-  const sets = (setsRes.data ?? []) as { reps: number; weight: number }[];
-  const body = bodyRes.data ?? [];
-  const runs = activities.filter((activity) => activity.type === "run" || activity.type === "manual_run");
-  const heartRateRuns = runs.filter((activity) => activity.avg_heartrate != null);
-  const paces = runs.flatMap((activity) => (activity.avg_pace ? [activity.avg_pace] : []));
-  const activeDays = new Set(activities.map((activity) => zonedDateKey(activity.start_time, timeZone))).size;
+function overviewSnapshot(
+  activities: StatsActivity[],
+  workouts: WorkoutTotalsRow[],
+  body: { body_weight: number }[]
+): StatsOverviewSnapshot {
+  const runs = activities.filter(isRun);
+  const heartRateRuns = runs.filter((run) => run.avg_heartrate != null);
+  const paces = runs.flatMap((run) => (run.avg_pace ? [run.avg_pace] : []));
   const firstWeight = body[0]?.body_weight ?? null;
   const lastWeight = body[body.length - 1]?.body_weight ?? null;
 
   return {
-    activeDays,
+    activeDays: new Set(activities.map((activity) => activity.date)).size,
     totalSessions: activities.length,
     workoutSessions: activities.filter((activity) => activity.type === "workout").length,
-    totalSets: sets.length,
-    totalVolume: Math.round(sets.reduce((sum, set) => sum + set.reps * set.weight, 0)),
+    totalSets: workouts.reduce((sum, workout) => sum + workout.sets, 0),
+    totalVolume: Math.round(workouts.reduce((sum, workout) => sum + workout.volume, 0)),
     runDistanceKm: runs.reduce((sum, run) => sum + (run.distance ?? 0), 0) / 1000,
     runCount: runs.length,
     bestPace: paces.length > 0 ? Math.min(...paces) : null,
@@ -182,160 +184,12 @@ async function getStatsOverviewSnapshotForBounds(
   };
 }
 
-export async function getPreviousStatsOverviewSnapshot(range: TimeRange): Promise<StatsOverviewSnapshot | null> {
-  const timeZone = await getUserTimeZone();
-  const bounds = getPreviousStatsRangeBounds(range, timeZone);
-  if (!bounds) return null;
-  return getStatsOverviewSnapshotForBounds(bounds, timeZone);
-}
-
-export async function getRunningStats(range: TimeRange) {
-  const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
-  const bounds = getStatsRangeBounds(range, timeZone);
-
-  const { data, error } = await fetchAllRows(() => {
-    const query = supabase
-      .from("activities")
-      .select("id, name, start_time, distance, avg_pace, suffer_score, duration, avg_heartrate, best_efforts")
-      .in("type", ["run", "manual_run"])
-      .lt("start_time", bounds.endExclusiveInstant)
-      .order("start_time")
-      .order("id");
-    return bounds.startInstant ? query.gte("start_time", bounds.startInstant) : query;
-  });
-  if (error) console.error("[query] getRunningStats failed", error.message);
-  return (data ?? []).map((activity) => ({
-    ...activity,
-    date: zonedDateKey(activity.start_time, timeZone),
-  }));
-}
-
-export async function getRunningPredictions() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  const cutoff = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString();
-
-  const [activitiesRes, profileRes] = await Promise.all([
-    supabase
-      .from("activities")
-      .select("id, name, start_time, distance, duration, avg_pace, avg_heartrate, max_heartrate, suffer_score, best_efforts")
-      .in("type", ["run", "manual_run"])
-      .gte("start_time", cutoff)
-      .order("start_time"),
-    user
-      ? supabase
-          .from("profiles")
-          .select("hr_zones, hr_zone_method, max_heart_rate, strava_hr_zones, pace_zones")
-          .eq("id", user.id)
-          .maybeSingle()
-      : Promise.resolve({ data: null, error: null }),
-  ]);
-
-  if (activitiesRes.error) console.error("[query] getRunningPredictions activities failed", activitiesRes.error.message);
-  if (profileRes.error) console.error("[query] getRunningPredictions profile failed", profileRes.error.message);
-
-  const customHRZones = normalizeHRZones(profileRes.data?.hr_zones);
-  const stravaHRZones = normalizeHRZones(profileRes.data?.strava_hr_zones);
-  const maxHRZones = maxHeartRateToZones(profileRes.data?.max_heart_rate ?? DEFAULT_MAX_HEART_RATE) ?? DEFAULT_HR_ZONES;
-  const hrZoneMethod = normalizeHRZoneMethod(profileRes.data?.hr_zone_method) ?? (customHRZones ? "custom" : stravaHRZones ? "strava" : "max_hr");
-  const activeHRZones = hrZoneMethod === "custom"
-    ? customHRZones ?? maxHRZones
-    : hrZoneMethod === "strava"
-      ? stravaHRZones ?? maxHRZones
-      : maxHRZones;
-
-  const paceZones = normalizePaceZones(profileRes.data?.pace_zones);
-
-  const activities = activitiesRes.data ?? [];
-  const observedMaxHR = activities.reduce(
-    (max, a) => (a.max_heartrate != null && a.max_heartrate > max ? a.max_heartrate : max),
-    0
-  );
-  const profileMaxHR = profileRes.data?.max_heart_rate ?? DEFAULT_MAX_HEART_RATE;
-  const maxHeartRate = Math.max(profileMaxHR, observedMaxHR);
-
-  return {
-    activities,
-    hrZones: activeHRZones,
-    paceZones,
-    maxHeartRate,
-    maxHeartRateSources: {
-      profile: profileMaxHR,
-      observed: observedMaxHR,
-    },
-  };
-}
-
-export async function getBodyWeightStats(range: TimeRange) {
-  const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
-  const bounds = getStatsRangeBounds(range, timeZone);
-
-  const { data, error } = await fetchAllRows(() => {
-    const query = supabase
-      .from("daily_checkins")
-      .select("date, body_weight")
-      .lt("date", bounds.endExclusiveDateKey)
-      .order("date")
-      .order("id");
-    return bounds.startDateKey ? query.gte("date", bounds.startDateKey) : query;
-  });
-  if (error) console.error("[query] getBodyWeightStats failed", error.message);
-  return data ?? [];
-}
-
-export async function getWorkoutPersonalRecords(range: TimeRange): Promise<WorkoutPersonalRecord[]> {
-  const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
-  const bounds = getStatsRangeBounds(range, timeZone);
-
-  const { data, error } = await fetchAllRows(() =>
-    supabase
-      .from("session_sets")
-      .select("id, exercise_id, set_number, reps, weight, created_at, activities!inner(id, start_time, type), exercises!inner(name)")
-      .eq("activities.type", "workout")
-      .lt("activities.start_time", bounds.endExclusiveInstant)
-      .order("id")
-  );
-
-  if (error) {
-    console.error("[query] getWorkoutPersonalRecords failed", error.message);
-    return [];
-  }
-
-  return deriveWorkoutPersonalRecords((data ?? []) as WorkoutPrSetRow[], {
-    startInstant: bounds.startInstant,
-    endExclusiveInstant: bounds.endExclusiveInstant,
-    timeZone,
-  });
-}
-
-export async function getWorkoutSummary(range: TimeRange) {
-  const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
-  const bounds = getStatsRangeBounds(range, timeZone);
-
-  const [sessionRes, setsRes] = await Promise.all([
-    (() => {
-      let q = supabase
-        .from("activities")
-        .select("id", { count: "exact", head: true })
-        .eq("type", "workout")
-        .lt("start_time", bounds.endExclusiveInstant);
-      if (bounds.startInstant) q = q.gte("start_time", bounds.startInstant);
-      return q;
-    })(),
-    fetchAllRows(() => {
-      const query = supabase
-        .from("session_sets")
-        .select("reps, weight, exercise_id, exercises!inner(name, primary_muscles, secondary_muscles, muscle_tags, movement_pattern), activities!inner(start_time, type)")
-        .eq("activities.type", "workout")
-        .lt("activities.start_time", bounds.endExclusiveInstant)
-        .order("id");
-      return bounds.startInstant ? query.gte("activities.start_time", bounds.startInstant) : query;
-    }),
-  ]);
-
-  if (setsRes.error) console.error("[query] getWorkoutSummary failed", setsRes.error.message);
-  const sets = setsRes.data ?? [];
-
+function workoutSummary(
+  sessionCount: number,
+  rows: ExerciseSessionRow[],
+  exercises: Map<string, ExerciseRow>,
+  timeZone: string
+) {
   const exerciseVolume = new Map<string, { name: string; volume: number; sets: number }>();
   const coverage: Partial<Record<MuscleGroup, number>> = {};
   const detailBuckets: Partial<Record<MuscleGroup, Map<string, { label: string; count: number; sortTime: number }>>> = {};
@@ -344,37 +198,33 @@ export async function getWorkoutSummary(range: TimeRange) {
   let totalSets = 0;
   let totalVolume = 0;
 
-  for (const s of sets) {
-    const ex = normalizeRelation<{ name: string; primary_muscles: MuscleGroup[]; secondary_muscles: MuscleGroup[]; muscle_tags?: string[]; movement_pattern: MovementPattern }>(s.exercises);
-    const activity = normalizeRelation<{ start_time: string }>(s.activities);
-    if (!ex) continue;
+  for (const row of rows) {
+    const exercise = exercises.get(row.exercise_id);
+    if (!exercise) continue;
 
-    const vol = s.reps * s.weight;
-    const existing = exerciseVolume.get(s.exercise_id) ?? { name: ex.name, volume: 0, sets: 0 };
-    exerciseVolume.set(s.exercise_id, { name: ex.name, volume: existing.volume + vol, sets: existing.sets + 1 });
-    totalSets++;
-    totalVolume += vol;
+    const total = exerciseVolume.get(row.exercise_id) ?? { name: exercise.name, volume: 0, sets: 0 };
+    exerciseVolume.set(row.exercise_id, { name: exercise.name, volume: total.volume + row.volume, sets: total.sets + row.sets });
+    totalSets += row.sets;
+    totalVolume += row.volume;
     balanceRows.push({
-      exerciseId: s.exercise_id,
-      name: ex.name,
-      movementPattern: ex.movement_pattern,
-      primaryMuscles: ex.primary_muscles,
-      secondaryMuscles: ex.secondary_muscles,
-      muscleTags: ex.muscle_tags,
+      exerciseId: row.exercise_id,
+      name: exercise.name,
+      movementPattern: exercise.movement_pattern,
+      primaryMuscles: exercise.primary_muscles,
+      secondaryMuscles: exercise.secondary_muscles,
+      muscleTags: exercise.muscle_tags,
+      sets: row.sets,
     });
-    addMuscleTagSets(tagBuckets, ex.muscle_tags);
+    addMuscleTagSets(tagBuckets, exercise.muscle_tags, row.sets);
 
-    const dateLabel = activity?.start_time ? workoutDateLabel(activity.start_time, timeZone) : "Workout";
-    const label = `${dateLabel} - ${ex.name}`;
-    const key = `${activity?.start_time ?? "unknown"}:${s.exercise_id}`;
-    const sortTime = activity?.start_time ? new Date(activity.start_time).getTime() : 0;
-
-    for (const muscle of ex.primary_muscles ?? []) {
-      coverage[muscle] = (coverage[muscle] ?? 0) + 1;
+    const label = `${workoutDateLabel(row.start_time, timeZone)} - ${exercise.name}`;
+    const key = `${row.start_time}:${row.exercise_id}`;
+    for (const muscle of exercise.primary_muscles ?? []) {
+      coverage[muscle] = (coverage[muscle] ?? 0) + row.sets;
 
       const bucket = detailBuckets[muscle] ?? new Map<string, { label: string; count: number; sortTime: number }>();
-      const item = bucket.get(key) ?? { label, count: 0, sortTime };
-      item.count += 1;
+      const item = bucket.get(key) ?? { label, count: 0, sortTime: Date.parse(row.start_time) };
+      item.count += row.sets;
       bucket.set(key, item);
       detailBuckets[muscle] = bucket;
     }
@@ -403,7 +253,7 @@ export async function getWorkoutSummary(range: TimeRange) {
   ) as MuscleHeatmapDetails;
 
   return {
-    sessionCount: sessionRes.count ?? 0,
+    sessionCount,
     totalSets,
     totalVolume: Math.round(totalVolume),
     topExercises,
@@ -413,83 +263,276 @@ export async function getWorkoutSummary(range: TimeRange) {
   };
 }
 
-export async function getTrainingLoadHistory(range: TimeRange = "month") {
-  const supabase = await createClient();
-  const [{ data: { user } }, timeZone] = await Promise.all([supabase.auth.getUser(), getUserTimeZone()]);
-  const bounds = getStatsRangeBounds(range, timeZone);
+/** Fitness, fatigue and form for every day from the first activity through today. */
+function trainingLoadHistory(
+  runs: StatsActivity[],
+  workouts: WorkoutTotalsRow[],
+  todayKey: string,
+  timeZone: string,
+  hrZones: HRZone[]
+): TrainingLoadPoint[] {
+  const firstDate = [...runs.map((run) => run.date), ...workouts.map((workout) => zonedDateKey(workout.start_time, timeZone))].sort()[0];
+  if (!firstDate) return [];
 
-  const [activitiesRes, setsRes, profileRes] = await Promise.all([
+  // Each workout's sets are already multiplied out and added up by the database.
+  const strength = workouts.map((workout) => ({ start_time: workout.start_time, reps: 1, weight: workout.raw_load, rpe: 1 }));
+  return computeATLCTLTSB(buildDailyTrainingLoads(runs, strength, firstDate, todayKey, timeZone, hrZones));
+}
+
+/** The part of `points` inside the range, with empty days where the range starts before the history does. */
+function visibleTrainingLoad(points: TrainingLoadPoint[], startDateKey: string | null): TrainingLoadPoint[] {
+  if (!startDateKey || points.length === 0) return points;
+
+  const emptyDays: TrainingLoadPoint[] = [];
+  for (let date = startDateKey; date < points[0].date; date = addDateKeyDays(date, 1)) {
+    emptyDays.push({ date, atl: 0, ctl: 0, tsb: 0, dailyTL: 0 });
+  }
+  return [...emptyDays, ...points.filter((point) => point.date >= startDateKey)];
+}
+
+function findStalledLifts(rows: ExerciseSessionRow[], exercises: Map<string, ExerciseRow>, now: Date): StalledLift[] {
+  return Array.from(Map.groupBy(rows, (row) => row.exercise_id))
+    .flatMap(([exerciseId, sessions]) => {
+      const name = exercises.get(exerciseId)?.name;
+      const stall = detectStall(sessions.map((row) => ({ startTime: row.start_time, score: row.effort_score })), now);
+      return name && stall ? [{ exerciseId, name, ...stall }] : [];
+    })
+    .sort((a, b) => Number(b.slipping) - Number(a.slipping) || b.sessions - a.sessions || a.name.localeCompare(b.name));
+}
+
+type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
+
+function fetchExerciseSessions(supabase: SupabaseServerClient, from: string | null, before: string) {
+  return fetchAllRows<ExerciseSessionRow, { message: string }>(() =>
+    supabase
+      .rpc("exercise_session_stats", { p_from: from, p_before: before })
+      .order("start_time")
+      .order("activity_id")
+      .order("exercise_id")
+  );
+}
+
+/** Each exercise's best before `before`. Nothing comes before "from the first workout" (null). */
+async function fetchPriorBests(supabase: SupabaseServerClient, before: string | null) {
+  if (!before) return { data: [], error: null };
+  return fetchAllRows<{ exercise_id: string; best_e1rm: number }, { message: string }>(() =>
+    supabase.rpc("exercise_bests_before", { p_before: before }).order("exercise_id")
+  );
+}
+
+function personalRecords(
+  rows: ExerciseSessionRow[],
+  priorBests: { exercise_id: string; best_e1rm: number }[],
+  exercises: Map<string, Pick<ExerciseRow, "name">>,
+  bounds: StatsRangeBounds,
+  timeZone: string
+): WorkoutPersonalRecord[] {
+  return deriveWorkoutPersonalRecords(
+    rows.map((row) => ({
+      id: `${row.activity_id}:${row.exercise_id}`,
+      exercise_id: row.exercise_id,
+      set_number: row.best_set_number,
+      reps: row.best_reps,
+      weight: row.best_weight,
+      created_at: row.best_created_at,
+      activities: { id: row.activity_id, start_time: row.start_time },
+      exercises: exercises.get(row.exercise_id),
+    })),
+    {
+      startInstant: bounds.startInstant,
+      endExclusiveInstant: bounds.endExclusiveInstant,
+      timeZone,
+      priorBests: new Map(priorBests.map((best) => [best.exercise_id, best.best_e1rm])),
+    }
+  );
+}
+
+export async function getWorkoutPersonalRecords(range: TimeRange): Promise<WorkoutPersonalRecord[]> {
+  const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
+  const bounds = getStatsRangeBounds(range, timeZone);
+  const [sessionsRes, bestsRes, exercisesRes] = await Promise.all([
+    fetchExerciseSessions(supabase, bounds.startInstant, bounds.endExclusiveInstant),
+    fetchPriorBests(supabase, bounds.startInstant),
+    supabase.from("exercises").select("id, name"),
+  ]);
+
+  const error = sessionsRes.error ?? bestsRes.error ?? exercisesRes.error;
+  if (error) {
+    // Without earlier bests every set would look like a record.
+    console.error("[query] getWorkoutPersonalRecords failed", error.message);
+    return [];
+  }
+
+  const exercises = new Map((exercisesRes.data ?? []).map((exercise) => [exercise.id as string, exercise as { name: string }]));
+  return personalRecords(sessionsRes.data ?? [], bestsRes.data ?? [], exercises, bounds, timeZone);
+}
+
+/**
+ * Everything the Stats page shows for `range`. The tabs overlap heavily, so each table is read once
+ * and every tab is derived from those rows. Anything that depends on the full history is added up by
+ * the database first (054_stats_aggregates.sql).
+ */
+export async function getStatsData(range: TimeRange) {
+  const [supabase, timeZone, user] = await Promise.all([createClient(), getUserTimeZone(), getAuthUser()]);
+  const now = new Date();
+  const bounds = getStatsRangeBounds(range, timeZone);
+  const previousBounds = getPreviousStatsRangeBounds(range, timeZone);
+  const visibleStart = getVisibleStart(range, user?.created_at, timeZone);
+  const predictionStart = now.getTime() - 365 * 86_400_000;
+  const progressStart = zonedDateTimeToUtc(addDateKeyDays(bounds.endDateKey, -PROGRESS_WINDOW_DAYS), timeZone).toISOString();
+
+  // Null means "from the first one", which only the All range needs.
+  const sessionsFrom = bounds.startInstant && (bounds.startInstant < progressStart ? bounds.startInstant : progressStart);
+  const effortsFrom = bounds.startInstant && new Date(Math.min(Date.parse(bounds.startInstant), predictionStart)).toISOString();
+  const weightsFrom = bounds.startDateKey && previousBounds?.startDateKey;
+
+  const [activitiesRes, effortsRes, weightsRes, workoutsRes, sessionsRes, bestsRes, exercisesRes, zonesRes, plan] = await Promise.all([
     fetchAllRows(() =>
       supabase
         .from("activities")
-        .select("type, source, start_time, duration, avg_heartrate, suffer_score")
-        .in("type", ["run", "manual_run"])
-        .lt("start_time", bounds.endExclusiveInstant)
+        .select("id, name, type, source, start_time, day_type_id, duration, distance, avg_pace, avg_heartrate, max_heartrate, suffer_score")
         .order("start_time")
         .order("id")
     ),
+    fetchAllRows(() => {
+      const query = supabase
+        .from("activities")
+        .select("id, best_efforts")
+        .in("type", ["run", "manual_run"])
+        .not("best_efforts", "is", null)
+        .order("id");
+      return effortsFrom ? query.gte("start_time", effortsFrom) : query;
+    }),
+    fetchAllRows(() => {
+      const query = supabase
+        .from("daily_checkins")
+        .select("date, body_weight")
+        .lt("date", bounds.endExclusiveDateKey)
+        .order("date")
+        .order("id");
+      return weightsFrom ? query.gte("date", weightsFrom) : query;
+    }),
+    fetchAllRows<WorkoutTotalsRow, { message: string }>(() =>
+      supabase.rpc("workout_totals", { p_before: bounds.endExclusiveInstant }).order("start_time").order("activity_id")
+    ),
+    fetchExerciseSessions(supabase, sessionsFrom, bounds.endExclusiveInstant),
+    fetchPriorBests(supabase, sessionsFrom),
     fetchAllRows(() =>
       supabase
-        .from("session_sets")
-        .select("reps, weight, rpe, activities!inner(start_time)")
-        .eq("activities.type", "workout")
-        .lt("activities.start_time", bounds.endExclusiveInstant)
+        .from("exercises")
+        .select("id, name, primary_muscles, secondary_muscles, muscle_tags, movement_pattern")
         .order("id")
     ),
     user
       ? supabase
           .from("profiles")
-          .select("hr_zones, hr_zone_method, max_heart_rate, strava_hr_zones")
+          .select("hr_zones, hr_zone_method, max_heart_rate, strava_hr_zones, pace_zones")
           .eq("id", user.id)
           .maybeSingle()
-      : Promise.resolve({ data: null, error: null }),
+      : { data: null, error: null },
+    getPlannedSlotSnapshotsInRange(visibleStart, dateKeyToLocalDate(bounds.endDateKey), timeZone),
   ]);
 
-  if (activitiesRes.error) console.error("[query] getTrainingLoadHistory activities failed", activitiesRes.error.message);
-  if (setsRes.error) console.error("[query] getTrainingLoadHistory sets failed", setsRes.error.message);
-  if (profileRes.error) console.error("[query] getTrainingLoadHistory profile failed", profileRes.error.message);
+  for (const [label, error] of [
+    ["activities", activitiesRes.error],
+    ["best efforts", effortsRes.error],
+    ["weights", weightsRes.error],
+    ["workout totals", workoutsRes.error],
+    ["exercise sessions", sessionsRes.error],
+    ["earlier bests", bestsRes.error],
+    ["exercises", exercisesRes.error],
+    ["zones", zonesRes.error],
+  ] as const) {
+    if (error) console.error(`[query] stats ${label} failed`, error.message);
+  }
 
-  const activities = activitiesRes.data ?? [];
-  const customHRZones = normalizeHRZones(profileRes.data?.hr_zones);
-  const stravaHRZones = normalizeHRZones(profileRes.data?.strava_hr_zones);
-  const maxHRZones = maxHeartRateToZones(profileRes.data?.max_heart_rate ?? DEFAULT_MAX_HEART_RATE) ?? DEFAULT_HR_ZONES;
-  const hrZoneMethod = normalizeHRZoneMethod(profileRes.data?.hr_zone_method) ?? (customHRZones ? "custom" : stravaHRZones ? "strava" : "max_hr");
-  const activeHRZones = hrZoneMethod === "custom"
-    ? customHRZones ?? maxHRZones
-    : hrZoneMethod === "strava"
-      ? stravaHRZones ?? maxHRZones
-      : maxHRZones;
-  const strengthSets = (setsRes.data ?? []).flatMap((set) => {
-    const act = normalizeRelation<{ start_time: string }>(set.activities);
-    if (!act) return [];
-    return [{
-      start_time: act.start_time,
-      reps: set.reps,
-      weight: set.weight,
-      rpe: set.rpe,
-    }];
-  });
-  const dataDateKeys = [
-    ...activities.map((activity) => zonedDateKey(activity.start_time, timeZone)),
-    ...strengthSets.map((set) => zonedDateKey(set.start_time, timeZone)),
-  ].sort();
+  const effortsById = new Map((effortsRes.data ?? []).map((row) => [row.id as string, row.best_efforts as BestEffort[]]));
+  const allActivities: StatsActivity[] = ((activitiesRes.data ?? []) as Omit<StatsActivity, "date">[]).map((activity) => ({
+    ...activity,
+    date: zonedDateKey(activity.start_time, timeZone),
+  }));
+  const pastActivities = allActivities.filter((activity) => activity.date <= bounds.endDateKey);
+  const activities = pastActivities.filter((activity) => inBounds(activity.start_time, bounds));
+  const workouts = workoutsRes.data ?? [];
+  const sessions = sessionsRes.data ?? [];
+  const exercises = new Map(((exercisesRes.data ?? []) as ExerciseRow[]).map((exercise) => [exercise.id, exercise]));
+  const weights = (weightsRes.data ?? []) as { date: string; body_weight: number }[];
 
-  if (dataDateKeys.length === 0) return [];
+  const hrZones = resolveActiveHRZones(zonesRes.data);
+  const fullLoad = trainingLoadHistory(pastActivities.filter(isRun), workouts, bounds.endDateKey, timeZone, hrZones);
+  const stalledLifts = findStalledLifts(sessions, exercises, now);
+  const deload = detectDeload(fullLoad, stalledLifts.length);
 
-  const firstDataKey = dataDateKeys[0];
-  const visibleStartKey = bounds.startDateKey ?? firstDataKey;
-  const computeStartKey = firstDataKey < visibleStartKey ? firstDataKey : visibleStartKey;
+  const predictionActivities = allActivities.filter((activity) => isRun(activity) && Date.parse(activity.start_time) >= predictionStart);
+  const profileMaxHR = zonesRes.data?.max_heart_rate ?? DEFAULT_MAX_HEART_RATE;
+  const observedMaxHR = predictionActivities.reduce((max, activity) => Math.max(max, activity.max_heartrate ?? 0), 0);
 
-  const loads = buildDailyTrainingLoads(
-    activities,
-    strengthSets,
-    computeStartKey,
-    bounds.endDateKey,
-    timeZone,
-    activeHRZones
-  );
-
-  return computeATLCTLTSB(loads).filter((point) => point.date >= visibleStartKey);
+  return {
+    volume: volumeOverTime(workouts.filter((workout) => inBounds(workout.start_time, bounds)), range, bounds, timeZone),
+    running: activities.filter(isRun).map((run) => ({
+      id: run.id,
+      name: run.name,
+      start_time: run.start_time,
+      date: run.date,
+      distance: run.distance,
+      avg_pace: run.avg_pace,
+      suffer_score: run.suffer_score,
+      duration: run.duration,
+      avg_heartrate: run.avg_heartrate,
+      best_efforts: effortsById.get(run.id) ?? null,
+    })),
+    body: weights.filter((row) => !bounds.startDateKey || row.date >= bounds.startDateKey),
+    workoutSummary: workoutSummary(
+      activities.filter((activity) => activity.type === "workout").length,
+      sessions.filter((row) => inBounds(row.start_time, bounds)),
+      exercises,
+      timeZone
+    ),
+    // Without earlier bests every set would look like a record.
+    personalRecords: bestsRes.error ? [] : personalRecords(sessions, bestsRes.data ?? [], exercises, bounds, timeZone),
+    trainingLoad: visibleTrainingLoad(fullLoad, bounds.startDateKey),
+    advice: { deload, volume: computeSuggestedWeeklyLoad(fullLoad, deload), stalledLifts } satisfies TrainingAdvice,
+    adherence: deriveAdherenceWeeks({
+      weekStarts: adherenceWeekStarts(visibleStart, timeZone),
+      visibleStart: localDateStr(visibleStart),
+      snapshots: plan.snapshots,
+      dayTypeMap: plan.dayTypeMap,
+      // The planning helpers take full activities but only read the columns selected above.
+      activities: allActivities as unknown as Activity[],
+      now,
+      timeZone,
+    }) satisfies AdherenceWeek[],
+    calendar: {
+      activities: range === "all" ? activities.map(({ start_time, type, date }) => ({ start_time, type, date })) : [],
+      datePlans: range === "all" ? snapshotsToDatePlans(plan.snapshots, plan.dayTypeMap) : [],
+      todayKey: bounds.endDateKey,
+    } satisfies HistoricalPlanCalendarData,
+    previousOverview: previousBounds
+      ? overviewSnapshot(
+          pastActivities.filter((activity) => inBounds(activity.start_time, previousBounds)),
+          workouts.filter((workout) => inBounds(workout.start_time, previousBounds)),
+          weights.filter((row) => row.date >= previousBounds.startDateKey! && row.date < previousBounds.endExclusiveDateKey)
+        )
+      : null,
+    predictions: {
+      activities: predictionActivities.map((run) => ({
+        id: run.id,
+        name: run.name,
+        start_time: run.start_time,
+        distance: run.distance,
+        duration: run.duration,
+        avg_pace: run.avg_pace,
+        avg_heartrate: run.avg_heartrate,
+        max_heartrate: run.max_heartrate,
+        suffer_score: run.suffer_score,
+        best_efforts: effortsById.get(run.id) ?? null,
+      })),
+      hrZones,
+      paceZones: normalizePaceZones(zonesRes.data?.pace_zones),
+      maxHeartRate: Math.max(profileMaxHR, observedMaxHR),
+      maxHeartRateSources: { profile: profileMaxHR, observed: observedMaxHR },
+    },
+  };
 }
 
 export interface WeeklySummaryWeek {
@@ -543,8 +586,7 @@ function bucketLoadsByWeek(loads: DailyLoad[]): Map<string, { runTL: number; str
 // AI weekly summary. All comparison arithmetic (deltas vs. trailing average) happens here so
 // the prompt only ever narrates pre-computed numbers, never raw series.
 export async function getWeeklySummaryContext(weekStart: string): Promise<WeeklySummaryContext> {
-  const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
-  const { data: { user } } = await supabase.auth.getUser();
+  const [supabase, timeZone, user] = await Promise.all([createClient(), getUserTimeZone(), getAuthUser()]);
 
   const priorWeeksCount = 5;
   const rangeStartKey = addDateKeyDays(weekStart, -7 * priorWeeksCount);
@@ -588,15 +630,7 @@ export async function getWeeklySummaryContext(weekStart: string): Promise<Weekly
   if (profileRes.error) console.error("[query] getWeeklySummaryContext profile failed", profileRes.error.message);
 
   const activities = activitiesRes.data ?? [];
-  const customHRZones = normalizeHRZones(profileRes.data?.hr_zones);
-  const stravaHRZones = normalizeHRZones(profileRes.data?.strava_hr_zones);
-  const maxHRZones = maxHeartRateToZones(profileRes.data?.max_heart_rate ?? DEFAULT_MAX_HEART_RATE) ?? DEFAULT_HR_ZONES;
-  const hrZoneMethod = normalizeHRZoneMethod(profileRes.data?.hr_zone_method) ?? (customHRZones ? "custom" : stravaHRZones ? "strava" : "max_hr");
-  const activeHRZones = hrZoneMethod === "custom"
-    ? customHRZones ?? maxHRZones
-    : hrZoneMethod === "strava"
-      ? stravaHRZones ?? maxHRZones
-      : maxHRZones;
+  const activeHRZones = resolveActiveHRZones(profileRes.data);
 
   const strengthSets = (setsRes.data ?? []).flatMap((set) => {
     const act = normalizeRelation<{ start_time: string }>(set.activities);
@@ -677,43 +711,5 @@ export async function getWeeklySummaryContext(weekStart: string): Promise<Weekly
     },
     priorWeeks,
     highlights,
-  };
-}
-
-export interface HistoricalPlanCalendarData {
-  activities: CalendarActivity[];
-  datePlans: CalendarDatePlan[];
-  todayKey: string;
-}
-
-export async function getHistoricalPlanCalendarData(range: TimeRange): Promise<HistoricalPlanCalendarData> {
-  const [supabase, timeZone] = await Promise.all([createClient(), getUserTimeZone()]);
-  const bounds = getStatsRangeBounds(range, timeZone);
-  const { data: { user } } = await supabase.auth.getUser();
-  const visibleStart = getVisibleStart(range, user?.created_at, timeZone);
-  const endDate = dateKeyToLocalDate(bounds.endDateKey);
-
-  const [activitiesRes, { snapshots, dayTypeMap }] = await Promise.all([
-    fetchAllRows(() => {
-      const query = supabase
-        .from("activities")
-        .select("start_time, type")
-        .lt("start_time", bounds.endExclusiveInstant)
-        .order("start_time", { ascending: true })
-        .order("id");
-      return bounds.startDateKey && bounds.startInstant ? query.gte("start_time", bounds.startInstant) : query;
-    }),
-    getPlannedSlotSnapshotsInRange(visibleStart, endDate, timeZone),
-  ]);
-
-  if (activitiesRes.error) console.error("[query] getHistoricalPlanCalendarData activities failed", activitiesRes.error.message);
-
-  return {
-    activities: ((activitiesRes.data ?? []) as { start_time: string; type: string }[]).map((activity) => ({
-      ...activity,
-      date: zonedDateKey(activity.start_time, timeZone),
-    })),
-    datePlans: snapshotsToDatePlans(snapshots, dayTypeMap),
-    todayKey: bounds.endDateKey,
   };
 }

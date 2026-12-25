@@ -8,7 +8,7 @@ import { formatDistance } from "@/lib/units";
 import { useState } from "react";
 import { Segmented } from "@/components/ui/Segmented";
 import { Sheet, SheetBody } from "@/components/ui/Sheet";
-import type { HistoricalPlanCalendarData, StatsOverviewSnapshot, WorkoutPersonalRecord } from "@/lib/queries/stats";
+import type { HistoricalPlanCalendarData, StatsOverviewSnapshot, TrainingAdvice, WorkoutPersonalRecord } from "@/lib/queries/stats";
 import type { TimeRange } from "@/lib/stats-ranges";
 import type { StrengthBalanceSummary } from "@/lib/strength-balance";
 import type { TrainingLoadPoint } from "@/lib/training-load";
@@ -101,6 +101,7 @@ interface Props {
   workoutSummary: WorkoutSummary;
   workoutPersonalRecords: WorkoutPersonalRecord[];
   trainingLoad: TrainingLoadPoint[];
+  advice: TrainingAdvice;
   adherence: AdherenceWeek[];
   planCalendarData: HistoricalPlanCalendarData;
   previousOverview: StatsOverviewSnapshot | null;
@@ -132,6 +133,7 @@ export function StatsClient({
   workoutSummary,
   workoutPersonalRecords,
   trainingLoad,
+  advice,
   adherence,
   planCalendarData,
   previousOverview,
@@ -274,6 +276,7 @@ export function StatsClient({
             runChartData={runChartData}
             bodyChartData={bodyChartData}
             trainingLoad={trainingLoad}
+            advice={advice}
             adherence={adherence}
             personalRecords={personalRecords}
             latestLoad={latestLoad}
@@ -282,7 +285,7 @@ export function StatsClient({
           />
         )}
         {activeTab === "workout" && (
-          <WorkoutTab workoutSummary={workoutSummary} volumeChartData={volumeChartData} timeRange={timeRange} units={units} />
+          <WorkoutTab workoutSummary={workoutSummary} volumeChartData={volumeChartData} stalledLifts={advice.stalledLifts} timeRange={timeRange} units={units} />
         )}
         {activeTab === "running" && (
           <RunningTab
@@ -317,7 +320,7 @@ export function StatsClient({
           <LoadTab trainingLoad={trainingLoad} latestLoad={latestLoad} tsbInfo={tsbInfo} />
         )}
         {activeTab === "plan" && (
-          <PlanTab adherence={adherence} planCalendarData={planCalendarData} timeRange={timeRange} trainingLoad={trainingLoad} />
+          <PlanTab adherence={adherence} planCalendarData={planCalendarData} timeRange={timeRange} volumeRecommendation={advice.volume} />
         )}
       </div>
 

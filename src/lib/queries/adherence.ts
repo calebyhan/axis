@@ -261,6 +261,33 @@ async function ensurePlannedSlotSnapshots(range: TimeRange, timeZone: string): P
   };
 }
 
+/** The Sundays from the week of `visibleStart` through the current week. */
+export function adherenceWeekStarts(visibleStart: Date, timeZone: string): Date[] {
+  return weekStartsBetween(visibleStart, dateKeyToLocalDate(zonedDateKey(new Date(), timeZone)));
+}
+
+export function deriveAdherenceWeeks({ weekStarts, snapshots, activities, ...shared }: {
+  weekStarts: Date[];
+  visibleStart: string;
+  snapshots: PlannedSlotSnapshot[];
+  dayTypeMap: Map<string, DayType>;
+  activities: Activity[];
+  now: Date;
+  timeZone: string;
+}): AdherenceWeek[] {
+  // Sort rows into weeks once, rather than searching the whole history again for every week.
+  const activitiesByWeek = Map.groupBy(activities, (activity) => startOfWeekDateKey(zonedDateKey(activity.start_time, shared.timeZone)));
+  const snapshotsByWeek = Map.groupBy(snapshots, (snapshot) => snapshot.week_start);
+  return weekStarts.map(localDateStr).map((weekStart) =>
+    deriveAdherenceWeek({
+      ...shared,
+      weekStart,
+      snapshots: snapshotsByWeek.get(weekStart) ?? [],
+      activities: activitiesByWeek.get(weekStart) ?? [],
+    })
+  );
+}
+
 /** Adherence for one week, counting only slots and activities on or after `visibleStart`. */
 export function deriveAdherenceWeek({ weekStart, visibleStart, snapshots, dayTypeMap, activities, now, timeZone }: {
   weekStart: string;
@@ -309,9 +336,7 @@ export async function getAdherenceHistory(range: TimeRange): Promise<AdherenceWe
 
   const activities = (activitiesRes.data ?? []) as unknown as Activity[];
 
-  return weekStarts.map((weekStart) =>
-    deriveAdherenceWeek({ weekStart: localDateStr(weekStart), visibleStart: visibleStartStr, snapshots, dayTypeMap, activities, now, timeZone })
-  );
+  return deriveAdherenceWeeks({ weekStarts, visibleStart: visibleStartStr, snapshots, dayTypeMap, activities, now, timeZone });
 }
 
 export async function getCurrentWeekAdherence(): Promise<AdherenceWeek> {

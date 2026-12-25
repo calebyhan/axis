@@ -67,7 +67,7 @@ Time filter: Week / Month / Year / All.
 
 - Landing summary with training status, adherence, active days, range KPIs, and prior-period deltas.
 - Workload section: daily table for Week, grouped training-load chart for longer ranges.
-- Status section for notable plan, strength, running, balance, load, PR, and body-weight changes.
+- Status section for a due deload, stalled lifts, and notable plan, strength, running, balance, load, PR, and body-weight changes.
 - Training-area rows for Strength, Running, Body, and Load & Plan, each with compact trend context.
 - Range leaders for top exercise, strongest volume period, longest run, and latest PR.
 
@@ -76,6 +76,7 @@ Time filter: Week / Month / Year / All.
 - Session count, total sets, total volume.
 - Muscle coverage heatmap for the selected range.
 - Weekly volume chart.
+- Stalled lifts, when there are any.
 - Top exercises by lifted volume.
 
 ### Running Tab
@@ -102,6 +103,7 @@ Time filter: Week / Month / Year / All.
 - Adherence, completed, missed, and skipped totals.
 - Historical calendar for the All range.
 - Weekly plan follow-through chart.
+- Suggested load for the week (add a little, hold, or deload) with the reason.
 - Current-week slot table with completed/swapped/missed/pending/skipped states.
 
 ---
