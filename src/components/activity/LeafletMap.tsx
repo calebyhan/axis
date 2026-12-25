@@ -26,14 +26,12 @@ async function loadMapLibraries() {
 interface Props {
   polyline: string;
   className?: string;
-  interactive?: boolean;
   fitPadding?: number;
 }
 
 export function LeafletMap({
   polyline,
   className = "",
-  interactive = true,
   fitPadding = 24,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -52,15 +50,8 @@ export function LeafletMap({
       if (points.length < 2) return;
 
       const map = L.map(containerRef.current, {
-        zoomControl: interactive,
         attributionControl: false,
         maxZoom: 19,
-        scrollWheelZoom: interactive,
-        dragging: interactive,
-        doubleClickZoom: interactive,
-        boxZoom: interactive,
-        keyboard: interactive,
-        touchZoom: interactive,
       });
       mapRef.current = map;
 
@@ -111,22 +102,6 @@ export function LeafletMap({
         map.invalidateSize();
         map.fitBounds(route.getBounds(), { padding: [fitPadding, fitPadding] });
       });
-
-      if (interactive) {
-        map.dragging.enable();
-        map.scrollWheelZoom.enable();
-        map.doubleClickZoom.enable();
-        map.boxZoom.enable();
-        map.keyboard.enable();
-        map.touchZoom.enable();
-      } else {
-        map.dragging.disable();
-        map.scrollWheelZoom.disable();
-        map.doubleClickZoom.disable();
-        map.boxZoom.disable();
-        map.keyboard.disable();
-        map.touchZoom.disable();
-      }
     }).catch((error) => console.error("[map] Could not load the route map", error));
 
     return () => {
@@ -134,7 +109,7 @@ export function LeafletMap({
       mapRef.current?.remove();
       mapRef.current = null;
     };
-  }, [fitPadding, interactive, polyline]);
+  }, [fitPadding, polyline]);
 
   return <div ref={containerRef} className={`w-full h-full ${className}`} />;
 }

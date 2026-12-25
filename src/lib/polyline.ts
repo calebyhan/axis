@@ -43,7 +43,9 @@ export function polylineToSvgPath(
   if (points.length < 2) return "";
 
   const lats = points.map((p) => p[0]);
-  const lngs = points.map((p) => p[1]);
+  // A degree of longitude covers less ground away from the equator. Without this, routes look wide.
+  const lngScale = Math.cos((lats[0] * Math.PI) / 180);
+  const lngs = points.map((p) => p[1] * lngScale);
   const minLat = Math.min(...lats);
   const maxLat = Math.max(...lats);
   const minLng = Math.min(...lngs);
@@ -61,7 +63,7 @@ export function polylineToSvgPath(
   const offsetY = (usableH - latRange * scale) / 2 + padding;
 
   const svgPoints = points.map(([lat, lng]) => {
-    const x = (lng - minLng) * scale + offsetX;
+    const x = (lng * lngScale - minLng) * scale + offsetX;
     const y = (maxLat - lat) * scale + offsetY; // invert Y axis
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   });

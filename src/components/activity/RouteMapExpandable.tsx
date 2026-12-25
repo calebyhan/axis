@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
+import { RoutePreview } from "./RoutePreview";
 
 const LeafletMap = dynamic(
   () => import("./LeafletMap").then((m) => m.LeafletMap),
@@ -36,9 +37,8 @@ export function RouteMapExpandable({ polyline }: { polyline: string }) {
   return (
     <>
       <div className="relative w-full h-full group">
-        <div className="w-full h-full pointer-events-none" aria-hidden="true">
-          <LeafletMap polyline={polyline} interactive={false} />
-        </div>
+        <RoutePreview polyline={polyline} />
+        <span className="btn btn-sm pointer-events-none absolute bottom-3 right-3" aria-hidden="true">Open map</span>
         <button
           type="button"
           className="absolute inset-0 z-[700] appearance-none border-0 rounded-none bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-white/35 focus-visible:ring-inset"
@@ -64,7 +64,7 @@ export function RouteMapExpandable({ polyline }: { polyline: string }) {
               onKeyDown={(e) => { if (e.key !== "Escape") e.stopPropagation(); }}
               role="document"
             >
-              <LeafletMap key={`modal-${polyline}`} polyline={polyline} interactive={true} />
+              <LeafletMap key={`modal-${polyline}`} polyline={polyline} />
               <button
                 type="button"
                 onClick={() => setOpen(false)}
