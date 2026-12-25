@@ -28,6 +28,8 @@ export default defineConfig({
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: publishableKey,
       SUPABASE_SECRET_KEY: secretKey,
       NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY: "",
+      STRAVA_CLIENT_ID: "test",
+      STRAVA_CLIENT_SECRET: "test",
     },
   },
 });
