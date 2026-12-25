@@ -131,6 +131,6 @@ See [AI Features](ai-features.md).
 - **Notifications:** opt-in push subscription, today plan reminder, pending Strava links, plan nudge, weekly review, and coach check-in timing.
 - **Strava:** connect/disconnect state.
 - **AI summaries:** Gemini key and usage against the free-tier limits.
-- **Data & Storage:** JSON/CSV export and import (training data, goals, and coach chats) and offline-cache clearing.
+- **Data & Storage:** JSON/CSV export and import (training data, goals, and coach chats), offline-cache clearing, and recent problems (saved crash reports, to copy or clear).
 - **API access:** create and revoke read-only access tokens.
 - **Account:** sign out.

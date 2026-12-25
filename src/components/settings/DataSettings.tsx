@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ProblemReports } from "@/components/settings/ProblemReports";
 import { Section } from "@/components/settings/Section";
 import {
   coercePortableData,
@@ -245,6 +246,10 @@ export function DataSettings() {
         >
           {cacheStatus.clearing ? "Clearing…" : "Clear offline cache"}
         </button>
+
+        <div className="-mx-5 h-px bg-line" />
+
+        <ProblemReports />
       </div>
     </Section>
   );

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Barlow_Semi_Condensed } from "next/font/google";
 import "./globals.css";
 import { getUserAccentColor } from "@/lib/queries/profile";
+import { CrashReportSender } from "@/components/pwa/CrashReportSender";
 import { ServiceWorkerRegistration } from "@/components/pwa/ServiceWorkerRegistration";
 import { OfflineBanner } from "@/components/pwa/OfflineBanner";
 import { SavedCopyNotice } from "@/components/pwa/SavedCopyNotice";
@@ -53,6 +54,7 @@ export default async function RootLayout({
       <body className="bg-background text-white antialiased">
         <TimeZoneSync />
         <ServiceWorkerRegistration />
+        <CrashReportSender />
         <OfflineBanner />
         <SavedCopyNotice />
         {children}

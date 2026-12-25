@@ -213,6 +213,14 @@ notification_events(user_id, kind, dedupe_key, title, body, url, sent_at)
 
 `notification_events` deduplicates once-per-day and once-per-week scheduled notifications, plus event-driven pending Strava link notifications. The weekly coach check-in inserts its row before generating the note, so Gemini is called at most once per successful week.
 
+### `app_errors`
+
+```sql
+app_errors(id, user_id, occurred_at, source, name, message, stack, digest, path, app_version, user_agent)
+```
+
+What went wrong when an error screen appeared. `source` is `browser` or `server`, `path` has no query, and `app_version` is the short commit the failing code came from. Not part of data exports.
+
 ---
 
 ## RPCs
@@ -226,6 +234,10 @@ Saving again with the same start time updates that workout and replaces its sets
 ### `update_workout_session(p_activity_id, p_sets)`
 
 Validates ownership and workout type, validates the replacement sets, deletes existing sets for the workout, and inserts the replacement set list.
+
+### `record_app_error(...)`
+
+Saves one row in `app_errors` and deletes all but the user's newest 50. The same `p_id` is stored once. A browser report is skipped when the server already saved an error with the same digest within five minutes.
 
 ### Stats totals
 
@@ -243,7 +255,7 @@ They run with the caller's permissions, read only the caller's workouts, and are
 
 User-owned tables are scoped to `auth.uid()`:
 
-- Direct ownership: `profiles`, `activities`, `weekly_schedule`, `daily_checkins`, `weekly_summaries`, `schedule_overrides`, `planned_slots`, `pending_strava_links`, `goals`, `coach_conversations`, `coach_messages`, `ai_summaries`, `ai_usage_events`, `access_tokens`
+- Direct ownership: `profiles`, `activities`, `weekly_schedule`, `daily_checkins`, `weekly_summaries`, `schedule_overrides`, `planned_slots`, `pending_strava_links`, `goals`, `coach_conversations`, `coach_messages`, `ai_summaries`, `ai_usage_events`, `access_tokens`, `app_errors`
 - Indirect ownership through `activities`: `activity_details`, `session_sets`
 - Global read-mostly tables: `exercises`, `antagonist_pairs`, `day_types`
 

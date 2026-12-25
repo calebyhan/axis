@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { MessageScreen } from "@/components/ui/MessageScreen";
+import { reportCrash } from "@/lib/crash-reports";
 
 interface Props {
   error: unknown;
@@ -12,6 +13,7 @@ interface Props {
 export function ErrorScreen({ error, retry, message }: Props) {
   useEffect(() => {
     console.error("[error-screen]", error);
+    reportCrash(error);
   }, [error]);
 
   function handleRetry() {
@@ -20,7 +22,7 @@ export function ErrorScreen({ error, retry, message }: Props) {
     else retry();
   }
 
-  // Server errors reach the browser with their details removed. The digest finds them in the logs.
+  // Server errors reach the browser with their details removed. The digest finds them in app_errors.
   const digest = error instanceof Error && "digest" in error ? String(error.digest) : null;
 
   return (

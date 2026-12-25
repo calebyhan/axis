@@ -57,6 +57,12 @@ The app avoids polling for normal sync. A manual sync endpoint exists as a fallb
 - Workout session drafts and workouts waiting to sync are stored in IndexedDB (see [Session Flow](session-flow.md)). **Clear offline cache** in Settings does not touch them.
 - Mobile layouts reserve bottom-nav and safe-area space; desktop uses a left sidebar.
 
+### Crash Reports
+
+- When an error screen appears, the error is saved on the device and sent to `/api/crash-reports`. If that fails, it is sent the next time the app opens.
+- `src/instrumentation.ts` saves errors thrown on the server, because the browser only receives a digest for those.
+- Both end up in `app_errors`, listed in Settings under **Recent problems**. Nothing goes to an outside service. Errors on signed-out pages only reach the server log, and development errors are not saved.
+
 ### Push Notifications
 
 Web Push is opt-in from Settings and stores subscriptions in `push_subscriptions`.
