@@ -13,7 +13,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "seed:exercises": "npx tsx --env-file=.env.local scripts/seed-exercises.ts"
+    "seed:exercises": "npx tsx --env-file=.env.local scripts/seed-exercises.ts",
+    "e2e:db": "supabase start --workdir e2e",
+    "e2e": "playwright test",
+    "e2e:db:stop": "supabase stop --workdir e2e --no-backup"
   },
   "dependencies": {
     "@maplibre/maplibre-gl-leaflet": "^0.1.4",
@@ -34,6 +37,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^20",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",

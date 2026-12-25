@@ -1,0 +1,34 @@
+# A throwaway local database for the browser tests. It is separate from the linked live project, and its
+# name and ports are its own so it can run beside other local Supabase projects.
+project_id = "axis-e2e"
+
+[api]
+port = 55321
+schemas = ["public"]
+max_rows = 1000
+
+[db]
+port = 55322
+shadow_port = 55320
+major_version = 17
+
+[auth]
+site_url = "http://localhost:34817"
+
+[studio]
+enabled = false
+
+[inbucket]
+enabled = false
+
+[storage]
+enabled = false
+
+[realtime]
+enabled = false
+
+[edge_runtime]
+enabled = false
+
+[analytics]
+enabled = false

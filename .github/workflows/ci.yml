@@ -32,3 +32,29 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: http://localhost:54321
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci
           SUPABASE_SECRET_KEY: ci
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.84.2
+      - run: npm ci
+      # Neither depends on the other, and both mostly wait for downloads.
+      - run: |
+          npm run e2e:db > db.log 2>&1 & db=$!
+          npx playwright install --with-deps chromium-headless-shell webkit
+          wait $db || { cat db.log; exit 1; }
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7

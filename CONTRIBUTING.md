@@ -114,4 +114,19 @@ npm run test:coverage
 npm run build
 ```
 
-GitHub Actions runs lint, tests and a production build on every pull request and every push to `main`.
+GitHub Actions runs lint, tests, a production build and the browser tests on every pull request and every push to `main`.
+
+### Browser Tests
+
+These open the built app in Safari's and Chrome's engines against a local Supabase with made-up athletes. They need Docker and the [Supabase CLI](https://supabase.com/docs/guides/cli).
+
+```bash
+npx playwright install chromium-headless-shell webkit   # once
+npm run e2e:db        # start the test database
+npm run e2e
+npm run e2e:db:stop   # stop it and delete its data
+```
+
+- The test database is defined in `e2e/supabase`, apart from the linked live project. The tests refuse any address that is not on this machine.
+- It applies every migration when it starts. After adding one, stop it and start it again.
+- `e2e/support/network.ts` sits between the browser and the app, so a test can slow the connection, cut it, or serve an app update.

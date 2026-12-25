@@ -39,3 +39,9 @@ supabase/.temp/
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# browser tests
+/test-results/
+/playwright-report/
+e2e/supabase/.temp/
+e2e/supabase/.branches/
