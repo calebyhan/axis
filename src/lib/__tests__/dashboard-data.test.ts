@@ -52,6 +52,9 @@ function fakeQuery(table: string) {
     upsert: (rows: Row[]) => { inserts = rows; return query; },
     eq: (column: string, value: unknown) => where((row) => valueAt(row, column) === value, `&eq.${column}.${value}`),
     gte: (column: string, value: unknown) => where((row) => comparable(valueAt(row, column)) >= comparable(value), `&gte.${column}.${value}`),
+    lt: (column: string, value: unknown) => where((row) => comparable(valueAt(row, column)) < comparable(value), `&lt.${column}.${value}`),
+    in: (column: string, values: unknown[]) => where((row) => values.includes(valueAt(row, column))),
+    not: (column: string) => where((row) => valueAt(row, column) != null),
     lte: (column: string, value: unknown) => where((row) => comparable(valueAt(row, column)) <= comparable(value), `&lte.${column}.${value}`),
     single: () => { single = true; return query; },
     maybeSingle: () => { single = true; return query; },
@@ -72,6 +75,7 @@ vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "A
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     from: fakeQuery,
+    rpc: fakeQuery,
     auth: {
       getUser: async () => {
         db.requests.push("auth");
@@ -82,6 +86,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 const { getDashboardData } = await import("@/lib/queries/dashboard");
+const { getStatsData } = await import("@/lib/queries/stats");
 
 async function visit() {
   db.requests = [];
@@ -139,14 +144,18 @@ describe("getDashboardData", () => {
     expect(db.requests.toSorted()).toEqual([
       "auth",
       "read activities",
+      "read activities", // Every run ever, which fitness depends on.
       "read ai_summaries",
       "read daily_checkins",
       "read day_types",
+      "read exercise_session_stats",
       "read planned_slots",
       "read profiles",
+      "read profiles", // Heart-rate zones.
       "read schedule_overrides",
       "read session_sets",
       "read weekly_schedule",
+      "read workout_totals",
     ]);
   });
 
@@ -166,5 +175,45 @@ describe("getDashboardData", () => {
     db.failing.add(table);
     await visit();
     expect(db.requests).not.toContain("write planned_slots");
+  });
+});
+
+describe("deload notice", () => {
+  /** An hour's run every other day for ten weeks, with `lastWeekHours` on each of the last seven days. */
+  function trainFor(lastWeekHours: number) {
+    db.tables.activities = Array.from({ length: 70 }, (_, daysAgo) => daysAgo).flatMap((daysAgo) => {
+      const hours = daysAgo < 7 ? lastWeekHours : daysAgo % 2;
+      const start_time = new Date(Date.parse("2026-12-22T14:00:00Z") - daysAgo * 86_400_000).toISOString();
+      return hours ? [{ id: `run-${daysAgo}`, type: "run", source: "strava", start_time, day_type_id: null, distance: 10_000, duration: hours * 3600 }] : [];
+    });
+  }
+
+  it("matches what Stats says when a deload is due", async () => {
+    trainFor(2);
+    const { deload } = await visit();
+    expect(deload?.reasons[0]).toContain("your usual load");
+    expect(deload?.targetTL).toBeLessThan(deload!.usualTL!);
+
+    db.memo.clear();
+    db.reads.clear();
+    const { advice } = await getStatsData("week");
+    expect(advice.deload).toMatchObject({ recommended: true, reasons: deload!.reasons });
+    expect(advice.volume).toMatchObject({ suggestedWeeklyTL: deload!.targetTL, baselineWeeklyTL: deload!.usualTL });
+  });
+
+  it("stays hidden during ordinary training", async () => {
+    trainFor(0.5);
+    expect((await visit()).deload).toBeNull();
+  });
+
+  it("stays hidden rather than guessing when part of the history cannot be read", async () => {
+    trainFor(2);
+    for (const source of ["workout_totals", "exercise_session_stats"]) {
+      db.failing.clear();
+      db.failing.add(source);
+      const data = await visit();
+      expect(data.deload).toBeNull();
+      expect(data.weeklyStats.sessionCount).toBeGreaterThan(0);
+    }
   });
 });

@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { getDashboardData } from "@/lib/queries/dashboard";
 import { formatZonedDate } from "@/lib/time-zone";
+import { DeloadNotice } from "@/components/dashboard/DeloadNotice";
 import { WeeklyStatsSummary } from "@/components/dashboard/WeeklyStatsSummary";
 import { CalendarStreak } from "@/components/dashboard/CalendarStreak";
 import { WeekChecklist } from "@/components/dashboard/WeekChecklist";
@@ -25,6 +26,7 @@ export default async function DashboardPage() {
     checklist,
     adherence,
     aiSummary,
+    deload,
   } = await getDashboardData();
 
   const todayLabel = formatZonedDate(new Date(), timeZone, {
@@ -47,6 +49,7 @@ export default async function DashboardPage() {
       <div className="mobile-landscape-stack grid gap-4 xl:grid-cols-[minmax(0,1fr)_23rem] xl:items-start">
         <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-4">
           <div className="order-1 grid gap-4 xl:order-none">
+            {deload && <DeloadNotice {...deload} />}
             <WeeklyStatsSummary {...weeklyStats} units={units} adherence={adherence} />
             <WeeklyAiSummaryCard
               weekStart={weekStart}

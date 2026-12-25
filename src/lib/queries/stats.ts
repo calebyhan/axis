@@ -2,8 +2,7 @@ import type { AdherenceWeek } from "@/lib/adherence";
 import { classifyTrend, type WeightTrend } from "@/lib/body-weight-trend";
 import type { CalendarActivity, CalendarDatePlan } from "@/lib/calendar";
 import { detectDeload, type DeloadAdvice } from "@/lib/deload";
-import { DEFAULT_MAX_HEART_RATE, resolveActiveHRZones, type HRZone } from "@/lib/hr-zones";
-import { detectStall, PROGRESS_WINDOW_DAYS, type LiftStall } from "@/lib/lift-progress";
+import { DEFAULT_MAX_HEART_RATE, resolveActiveHRZones } from "@/lib/hr-zones";
 import { addMuscleTagSets, muscleTagSummaries } from "@/lib/muscle-tags";
 import { normalizePaceZones } from "@/lib/pace-zones";
 import { localDateStr } from "@/lib/planner";
@@ -17,6 +16,17 @@ import {
   snapshotsToDatePlans,
 } from "@/lib/queries/adherence";
 import { getAuthUser, getUserTimeZone } from "@/lib/queries/profile";
+import {
+  fetchExerciseSessions,
+  fetchWorkoutTotals,
+  findStalledExercises,
+  progressWindowStart,
+  trainingLoadHistory,
+  type ExerciseSessionRow,
+  type StalledExercise,
+  type SupabaseServerClient,
+  type WorkoutTotalsRow,
+} from "@/lib/queries/training-advice";
 import {
   getPreviousStatsRangeBounds,
   getStatsChartBucketDateKey,
@@ -56,8 +66,7 @@ export interface HistoricalPlanCalendarData {
   todayKey: string;
 }
 
-export interface StalledLift extends LiftStall {
-  exerciseId: string;
+export interface StalledLift extends StalledExercise {
   name: string;
 }
 
@@ -65,29 +74,6 @@ export interface TrainingAdvice {
   deload: DeloadAdvice | null;
   volume: VolumeRecommendation | null;
   stalledLifts: StalledLift[];
-}
-
-/** One row per workout, from `workout_totals()`. */
-interface WorkoutTotalsRow {
-  activity_id: string;
-  start_time: string;
-  sets: number;
-  volume: number;
-  raw_load: number;
-}
-
-/** One row per exercise in a workout, from `exercise_session_stats()`. */
-interface ExerciseSessionRow {
-  activity_id: string;
-  exercise_id: string;
-  start_time: string;
-  sets: number;
-  volume: number;
-  best_weight: number;
-  best_reps: number;
-  best_set_number: number;
-  best_created_at: string;
-  effort_score: number;
 }
 
 interface ExerciseRow {
@@ -263,22 +249,6 @@ function workoutSummary(
   };
 }
 
-/** Fitness, fatigue and form for every day from the first activity through today. */
-function trainingLoadHistory(
-  runs: StatsActivity[],
-  workouts: WorkoutTotalsRow[],
-  todayKey: string,
-  timeZone: string,
-  hrZones: HRZone[]
-): TrainingLoadPoint[] {
-  const firstDate = [...runs.map((run) => run.date), ...workouts.map((workout) => zonedDateKey(workout.start_time, timeZone))].sort()[0];
-  if (!firstDate) return [];
-
-  // Each workout's sets are already multiplied out and added up by the database.
-  const strength = workouts.map((workout) => ({ start_time: workout.start_time, reps: 1, weight: workout.raw_load, rpe: 1 }));
-  return computeATLCTLTSB(buildDailyTrainingLoads(runs, strength, firstDate, todayKey, timeZone, hrZones));
-}
-
 /** The part of `points` inside the range, with empty days where the range starts before the history does. */
 function visibleTrainingLoad(points: TrainingLoadPoint[], startDateKey: string | null): TrainingLoadPoint[] {
   if (!startDateKey || points.length === 0) return points;
@@ -290,26 +260,13 @@ function visibleTrainingLoad(points: TrainingLoadPoint[], startDateKey: string |
   return [...emptyDays, ...points.filter((point) => point.date >= startDateKey)];
 }
 
-function findStalledLifts(rows: ExerciseSessionRow[], exercises: Map<string, ExerciseRow>, now: Date): StalledLift[] {
-  return Array.from(Map.groupBy(rows, (row) => row.exercise_id))
-    .flatMap(([exerciseId, sessions]) => {
-      const name = exercises.get(exerciseId)?.name;
-      const stall = detectStall(sessions.map((row) => ({ startTime: row.start_time, score: row.effort_score })), now);
-      return name && stall ? [{ exerciseId, name, ...stall }] : [];
+function nameStalledLifts(rows: ExerciseSessionRow[], exercises: Map<string, ExerciseRow>, now: Date): StalledLift[] {
+  return findStalledExercises(rows, now)
+    .flatMap((stall) => {
+      const name = exercises.get(stall.exerciseId)?.name;
+      return name ? [{ ...stall, name }] : [];
     })
     .sort((a, b) => Number(b.slipping) - Number(a.slipping) || b.sessions - a.sessions || a.name.localeCompare(b.name));
-}
-
-type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
-
-function fetchExerciseSessions(supabase: SupabaseServerClient, from: string | null, before: string) {
-  return fetchAllRows<ExerciseSessionRow, { message: string }>(() =>
-    supabase
-      .rpc("exercise_session_stats", { p_from: from, p_before: before })
-      .order("start_time")
-      .order("activity_id")
-      .order("exercise_id")
-  );
 }
 
 /** Each exercise's best before `before`. Nothing comes before "from the first workout" (null). */
@@ -379,7 +336,7 @@ export async function getStatsData(range: TimeRange) {
   const previousBounds = getPreviousStatsRangeBounds(range, timeZone);
   const visibleStart = getVisibleStart(range, user?.created_at, timeZone);
   const predictionStart = now.getTime() - 365 * 86_400_000;
-  const progressStart = zonedDateTimeToUtc(addDateKeyDays(bounds.endDateKey, -PROGRESS_WINDOW_DAYS), timeZone).toISOString();
+  const progressStart = progressWindowStart(bounds.endDateKey, timeZone);
 
   // Null means "from the first one", which only the All range needs.
   const sessionsFrom = bounds.startInstant && (bounds.startInstant < progressStart ? bounds.startInstant : progressStart);
@@ -412,9 +369,7 @@ export async function getStatsData(range: TimeRange) {
         .order("id");
       return weightsFrom ? query.gte("date", weightsFrom) : query;
     }),
-    fetchAllRows<WorkoutTotalsRow, { message: string }>(() =>
-      supabase.rpc("workout_totals", { p_before: bounds.endExclusiveInstant }).order("start_time").order("activity_id")
-    ),
+    fetchWorkoutTotals(supabase, bounds.endExclusiveInstant),
     fetchExerciseSessions(supabase, sessionsFrom, bounds.endExclusiveInstant),
     fetchPriorBests(supabase, sessionsFrom),
     fetchAllRows(() =>
@@ -460,7 +415,7 @@ export async function getStatsData(range: TimeRange) {
 
   const hrZones = resolveActiveHRZones(zonesRes.data);
   const fullLoad = trainingLoadHistory(pastActivities.filter(isRun), workouts, bounds.endDateKey, timeZone, hrZones);
-  const stalledLifts = findStalledLifts(sessions, exercises, now);
+  const stalledLifts = nameStalledLifts(sessions, exercises, now);
   const deload = detectDeload(fullLoad, stalledLifts.length);
 
   const predictionActivities = allActivities.filter((activity) => isRun(activity) && Date.parse(activity.start_time) >= predictionStart);

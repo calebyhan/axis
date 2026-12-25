@@ -9,6 +9,8 @@ export interface DeloadAdvice {
   weeksSinceEasy: number;
 }
 
+export const EASY_WEEK_STEPS = "Take an easier week: keep the weights, do about half the sets, and run easy.";
+
 const MIN_HISTORY_DAYS = 28;
 /** Fitness (CTL) starts at zero and needs about this long before form (TSB) means anything. */
 const TRUSTED_FORM_DAYS = 84;

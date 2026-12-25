@@ -1,4 +1,4 @@
-import { completeWeekTotals, loadRatio, trustedForm, type DeloadAdvice } from "@/lib/deload";
+import { completeWeekTotals, EASY_WEEK_STEPS, loadRatio, trustedForm, type DeloadAdvice } from "@/lib/deload";
 import type { TrainingLoadPoint } from "@/lib/training-load";
 
 export interface VolumeRecommendation {
@@ -32,7 +32,7 @@ export function computeSuggestedWeeklyLoad(
   if (deload?.recommended) {
     band = "deload";
     factor = DELOAD_FACTOR;
-    rationale = `${deload.reasons.join(" ")} Take an easier week: keep the weights, do about half the sets, and run easy.`;
+    rationale = `${deload.reasons.join(" ")} ${EASY_WEEK_STEPS}`;
   } else if ((form !== null && form < -10) || loadRatio(points) > 1.3) {
     band = "maintain";
     factor = MAINTAIN_FACTOR;

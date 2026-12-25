@@ -9,6 +9,7 @@ import {
   snapshotsToDatePlans,
 } from "@/lib/queries/adherence";
 import { getAuthUser, getUserDisplayName, getUserTimeZone, getUserUnits } from "@/lib/queries/profile";
+import { getDeloadNotice } from "@/lib/queries/training-advice";
 import { computeStrengthBalance, strengthInputsFromExerciseSets, type StrengthBalanceSummary, type StrengthSetDescriptor } from "@/lib/strength-balance";
 import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
 import { createClient } from "@/lib/supabase/server";
@@ -150,7 +151,8 @@ function muscleCoverageSummary(sets: WeekSet[], timeZone: string): {
 
 /**
  * Everything the dashboard shows. The cards overlap heavily, so each table is read once for the
- * widest range any card needs, and every card is derived from those rows.
+ * widest range any card needs, and every card is derived from those rows. The deload notice is the
+ * exception: it needs totals from the whole history.
  */
 export async function getDashboardData() {
   const now = new Date();
@@ -163,7 +165,7 @@ export async function getDashboardData() {
   const weekStartInstant = zonedDateTimeToUtc(weekStart, timeZone).toISOString();
 
   const supabase = await createClient();
-  const [user, units, displayName, { schedule, dayTypes }, plan, activitiesRes, setsRes, weightsRes, aiSummaryRes] = await Promise.all([
+  const [user, units, displayName, { schedule, dayTypes }, plan, activitiesRes, setsRes, weightsRes, aiSummaryRes, deload] = await Promise.all([
     getAuthUser(),
     getUserUnits(),
     getUserDisplayName(),
@@ -200,6 +202,7 @@ export async function getDashboardData() {
             .maybeSingle()
         : null
     ),
+    getDeloadNotice(),
   ]);
 
   if (activitiesRes.error) console.error("[query] dashboard activities failed", activitiesRes.error.message);
@@ -260,5 +263,6 @@ export async function getDashboardData() {
       timeZone,
     }),
     aiSummary: aiSummaryRes?.data ?? null,
+    deload,
   };
 }

@@ -89,6 +89,8 @@ Stalled lifts appear on the Stats Overview and Workout tabs, and on the exercise
 
 It needs 28 days of history. TSB is ignored for the first 84 days because fitness starts from zero and has not settled.
 
+It appears on Stats (Overview and Plan) and, only while a deload is due, at the top of the Dashboard. Both use `src/lib/queries/training-advice.ts`, so they always agree.
+
 ### Suggested Weekly Load
 
 The Plan tab suggests a load based on the average of the last 4 full weeks:

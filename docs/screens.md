@@ -8,6 +8,7 @@ Main authenticated routes are Dashboard, Activity, Log, Stats, Coach, and Settin
 
 Weekly overview for the signed-in user.
 
+- **Deload notice:** shown at the top only while a deload is due, with the reasons and a target load.
 - **Weekly stats summary:** run distance, workout count, lifted volume, and body-weight delta.
 - **Weekly adherence:** current week plan completion from `planned_slots`/adherence logic.
 - **Weekly summary:** AI-written recap, generated on request. Needs a Gemini key.
