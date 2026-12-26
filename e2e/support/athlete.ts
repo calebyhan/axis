@@ -4,7 +4,10 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { LocalSupabase } from "./local-supabase";
 
 const DAY_MS = 86_400_000;
-export const TIME_ZONE = "America/New_York";
+// The server and the browser are 26 hours apart, so it is never the same date in both. Anything that
+// uses the server's date by mistake fails at any time of day, not only in the evening.
+export const TIME_ZONE = "Etc/GMT+12";
+export const SERVER_TIME_ZONE = "Pacific/Kiritimati";
 
 /** A made-up account of its own for each test. */
 export interface Athlete {

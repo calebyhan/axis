@@ -1,3 +1,4 @@
+import { must, TIME_ZONE } from "./support/athlete";
 import { expect, test } from "./support/test";
 
 test("every page opens", async ({ page }) => {
@@ -36,4 +37,13 @@ test("a run shows its route and opens the full map on request", async ({ page })
   await expect(page.locator(".leaflet-container")).toHaveCount(0);
   await page.getByRole("button", { name: "Open interactive route map" }).click();
   await expect(page.locator(".leaflet-container")).toBeVisible();
+});
+
+test("activities show the date they happened on for the athlete", async ({ page, athlete }) => {
+  const latest = (await must(athlete.admin.from("activities").select("start_time").eq("user_id", athlete.id).order("start_time", { ascending: false }).limit(1)))[0];
+  const date = new Date(latest.start_time).toLocaleDateString("en-US", { timeZone: TIME_ZONE, weekday: "short", month: "short", day: "numeric" });
+  await page.goto("/activity");
+  await expect(page.locator('a[href^="/activity/"]').first()).toContainText(date);
+  await page.waitForTimeout(500);
+  await expect(page.locator('a[href^="/activity/"]').first()).toContainText(date);
 });
