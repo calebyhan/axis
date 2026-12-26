@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, type ReactNode } from "react";
+import { formatZonedDate } from "@/lib/time-zone";
 import { Segmented } from "@/components/ui/Segmented";
 import { RunCard } from "./RunCard";
 import { WorkoutCard } from "./WorkoutCard";
@@ -20,6 +21,7 @@ interface Props {
   workoutDataMap: Record<string, WorkoutData>;
   dayTypeNames: Record<string, string>;
   units: Units;
+  timeZone: string;
 }
 
 // Muscle group chips grouped for compact display
@@ -52,11 +54,11 @@ function workoutHasMuscleGroup(coverage: Partial<Record<MuscleGroup, number>>, m
   return muscles.some((m) => (coverage[m] ?? 0) > 0);
 }
 
-function monthLabel(startTime: string): string {
-  return new Date(startTime).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+function monthLabel(startTime: string, timeZone: string): string {
+  return formatZonedDate(startTime, timeZone, { month: "long", year: "numeric" });
 }
 
-export function ActivityFeed({ activities, workoutDataMap, dayTypeNames, units }: Props) {
+export function ActivityFeed({ activities, workoutDataMap, dayTypeNames, units, timeZone }: Props) {
   const useMetric = units === "metric";
 
   const [search, setSearch] = useState("");
@@ -106,7 +108,7 @@ export function ActivityFeed({ activities, workoutDataMap, dayTypeNames, units }
       // text search
       if (q) {
         const name = (a.name ?? "").toLowerCase();
-        const date = new Date(a.start_time).toLocaleDateString("en-US", {
+        const date = formatZonedDate(a.start_time, timeZone, {
           weekday: "long", month: "long", day: "numeric", year: "numeric",
         }).toLowerCase();
         const typeLabel = a.type === "workout" ? "workout" : a.type === "manual_run" ? "manual run" : "run";
@@ -116,7 +118,7 @@ export function ActivityFeed({ activities, workoutDataMap, dayTypeNames, units }
 
       return true;
     });
-  }, [activities, typeFilter, distanceFilter, muscleFilter, dayTypeFilter, search, dayTypeNames, workoutDataMap, useMetric]);
+  }, [activities, typeFilter, distanceFilter, muscleFilter, dayTypeFilter, search, dayTypeNames, workoutDataMap, useMetric, timeZone]);
 
   const typeOptions: { value: TypeFilter; label: string }[] = [
     { value: "all", label: "All" },
@@ -153,7 +155,7 @@ export function ActivityFeed({ activities, workoutDataMap, dayTypeNames, units }
 
   // Activities arrive newest first, so consecutive runs of one month are complete groups.
   const months = filtered.reduce<{ label: string; activities: Activity[] }[]>((groups, activity) => {
-    const label = monthLabel(activity.start_time);
+    const label = monthLabel(activity.start_time, timeZone);
     const current = groups[groups.length - 1];
     if (current?.label === label) current.activities.push(activity);
     else groups.push({ label, activities: [activity] });
@@ -255,13 +257,13 @@ export function ActivityFeed({ activities, workoutDataMap, dayTypeNames, units }
       ) : (
         months.map((month) => (
           <section key={month.label} aria-label={month.label}>
-            <div className="mb-2 flex items-baseline justify-between gap-3 px-1" suppressHydrationWarning>
+            <div className="mb-2 flex items-baseline justify-between gap-3 px-1">
               <h2 className="section-title">{month.label}</h2>
               <span className="text-sm text-muted">{month.activities.length}</span>
             </div>
             <div className="card divide-y divide-line overflow-hidden">
               {month.activities.map((activity) => {
-                if (activity.type !== "workout") return <RunCard key={activity.id} activity={activity} units={units} />;
+                if (activity.type !== "workout") return <RunCard key={activity.id} activity={activity} units={units} timeZone={timeZone} />;
                 const wd = workoutDataMap[activity.id] ?? { coverage: {}, exerciseCount: 0, totalVolume: 0 };
                 return (
                   <WorkoutCard
@@ -272,6 +274,7 @@ export function ActivityFeed({ activities, workoutDataMap, dayTypeNames, units }
                     totalVolume={wd.totalVolume}
                     dayTypeName={activity.day_type_id ? dayTypeNames[activity.day_type_id] : undefined}
                     units={units}
+                    timeZone={timeZone}
                   />
                 );
               })}

@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Activity — Axis", description: "Chronological feed of runs and workouts" };
 
 import { getActivitiesFeed, getWorkoutsBulkData } from "@/lib/queries/activity";
-import { getUserUnits } from "@/lib/queries/profile";
+import { getUserTimeZone, getUserUnits } from "@/lib/queries/profile";
 import { ActivityFeed } from "@/components/activity/ActivityFeed";
 import { PendingStravaLinks } from "@/components/activity/PendingStravaLinks";
 
@@ -11,9 +11,10 @@ import type { Activity } from "@/types";
 
 export default async function ActivityPage() {
   const supabase = await createClient();
-  const [activities, units, { data: dayTypesRaw }, { data: pendingRaw }] = await Promise.all([
+  const [activities, units, timeZone, { data: dayTypesRaw }, { data: pendingRaw }] = await Promise.all([
     getActivitiesFeed(undefined, 100) as Promise<Activity[]>,
     getUserUnits(),
+    getUserTimeZone(),
     supabase.from("day_types").select("id, name"),
     supabase.from("pending_strava_links").select("id, strava_data, candidate_ids").order("created_at"),
   ]);
@@ -50,7 +51,7 @@ export default async function ActivityPage() {
       </div>
 
       {pendingLinks.length > 0 && (
-        <PendingStravaLinks links={pendingLinks} />
+        <PendingStravaLinks links={pendingLinks} timeZone={timeZone} />
       )}
 
       {activities.length === 0 ? (
@@ -63,6 +64,7 @@ export default async function ActivityPage() {
           workoutDataMap={workoutDataMap}
           dayTypeNames={dayTypeNames}
           units={units}
+          timeZone={timeZone}
         />
       )}
     </div>

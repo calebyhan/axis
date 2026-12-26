@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { formatZonedDate } from "@/lib/time-zone";
 
 interface Candidate {
   id: string;
@@ -25,6 +26,7 @@ interface PendingLink {
 
 interface Props {
   links: PendingLink[];
+  timeZone: string;
 }
 
 function formatDuration(secs: number | null): string {
@@ -34,14 +36,14 @@ function formatDuration(secs: number | null): string {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
-function formatTime(iso: string): string {
-  return new Date(iso).toLocaleString("en-US", {
+function formatTime(iso: string, timeZone: string): string {
+  return formatZonedDate(iso, timeZone, {
     weekday: "short", month: "short", day: "numeric",
     hour: "numeric", minute: "2-digit",
   });
 }
 
-export function PendingStravaLinks({ links: initialLinks }: Props) {
+export function PendingStravaLinks({ links: initialLinks, timeZone }: Props) {
   const [links, setLinks] = useState(initialLinks);
   const [resolving, setResolving] = useState<string | null>(null);
   const [errorById, setErrorById] = useState<Record<string, string>>({});
@@ -107,7 +109,7 @@ export function PendingStravaLinks({ links: initialLinks }: Props) {
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="section-title">Match this watch workout</h2>
-              <div className="mt-0.5 text-sm text-muted">{link.strava_data.name ?? "Workout"}, {formatTime(link.strava_data.start_time)}</div>
+              <div className="mt-0.5 text-sm text-muted">{link.strava_data.name ?? "Workout"}, {formatTime(link.strava_data.start_time, timeZone)}</div>
             </div>
             <div className="text-right shrink-0 text-sm text-muted">
               {formatDuration(link.strava_data.duration)}
@@ -128,7 +130,7 @@ export function PendingStravaLinks({ links: initialLinks }: Props) {
                 className="flex w-full flex-col gap-1 rounded-xl bg-fill px-3 py-2.5 text-[0.9375rem] transition-colors hover:bg-fill-strong disabled:opacity-40 text-left sm:flex-row sm:items-center sm:justify-between"
               >
                 <span className="min-w-0 truncate">{c.name ?? "Workout"}</span>
-                <span className="text-muted text-xs">{formatTime(c.start_time)}, {formatDuration(c.duration)}</span>
+                <span className="text-muted text-xs">{formatTime(c.start_time, timeZone)}, {formatDuration(c.duration)}</span>
               </button>
             ))}
           </div>

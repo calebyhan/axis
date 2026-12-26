@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createAccessToken, revokeAccessToken } from "@/app/(tabs)/settings/actions";
+import { useHydrated } from "@/hooks/useHydrated";
 import { Section } from "@/components/settings/Section";
 import type { AccessTokenSummary } from "@/types";
 
@@ -10,6 +11,7 @@ export function ApiAccessSettings({ accessTokens }: {
   accessTokens: AccessTokenSummary[];
 }) {
   const { refresh } = useRouter();
+  const hydrated = useHydrated();
   const [newTokenName, setNewTokenName] = useState("");
   const [newTokenValue, setNewTokenValue] = useState<string | null>(null);
   const [tokenStatus, setTokenStatus] = useState<{ creating: boolean; error: string | null }>({ creating: false, error: null });
@@ -82,7 +84,7 @@ export function ApiAccessSettings({ accessTokens }: {
                 <div className="min-w-0">
                   <div className="text-sm truncate">{token.name}</div>
                   <div className="text-xs text-muted truncate">
-                    {token.token_prefix}…, {token.last_used_at ? `used ${new Date(token.last_used_at).toLocaleDateString()}` : "never used"}
+                    {token.token_prefix}…, {token.last_used_at ? `used ${hydrated ? new Date(token.last_used_at).toLocaleDateString() : ""}` : "never used"}
                   </div>
                 </div>
                 <button

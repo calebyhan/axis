@@ -22,9 +22,10 @@ function formatLoad(load: number): string {
 interface Props {
   activity: Activity;
   units: Units;
+  timeZone: string;
 }
 
-export function RunCard({ activity, units }: Props) {
+export function RunCard({ activity, units, timeZone }: Props) {
   const distanceKm = activity.distance ? activity.distance / 1000 : null;
   const distanceDisplay = distanceKm !== null ? formatDistance(distanceKm, units) : null;
   const medals = medalCount(activity.best_efforts);
@@ -53,6 +54,7 @@ export function RunCard({ activity, units }: Props) {
         </span>
       ) : undefined}
       startTime={activity.start_time}
+      timeZone={timeZone}
       headline={distanceDisplay ? { value: distanceDisplay, unit: distanceUnit(units) } : null}
       facts={facts}
     />

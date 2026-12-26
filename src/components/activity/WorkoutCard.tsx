@@ -17,11 +17,12 @@ interface Props {
   totalVolume?: number;
   dayTypeName?: string;
   units: Units;
+  timeZone: string;
 }
 
 const EMPTY_COVERAGE: Partial<Record<import("@/types").MuscleGroup, number>> = {};
 
-export function WorkoutCard({ activity, coverage = EMPTY_COVERAGE, exerciseCount, totalVolume, dayTypeName, units }: Props) {
+export function WorkoutCard({ activity, coverage = EMPTY_COVERAGE, exerciseCount, totalVolume, dayTypeName, units, timeZone }: Props) {
   const facts: RowFact[] = [{ label: "Time", value: formatDuration(activity.duration) }];
   if (exerciseCount) facts.push({ label: "Exercises", value: String(exerciseCount), suffix: exerciseCount === 1 ? "exercise" : "exercises" });
   if (activity.avg_heartrate) facts.push({ label: "Avg HR", value: `${Math.round(activity.avg_heartrate)} bpm`, wideOnly: true });
@@ -32,6 +33,7 @@ export function WorkoutCard({ activity, coverage = EMPTY_COVERAGE, exerciseCount
       thumbnail={<div className="scale-[0.63] sm:scale-[0.72]"><MiniHeatmap coverage={coverage} /></div>}
       title={dayTypeName ? `${dayTypeName} workout` : "Workout"}
       startTime={activity.start_time}
+      timeZone={timeZone}
       headline={totalVolume ? { value: formatWeight(totalVolume, units), unit: weightUnit(units) } : null}
       facts={facts}
     />

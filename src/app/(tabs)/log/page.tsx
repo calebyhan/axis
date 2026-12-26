@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { useHydrated } from "@/hooks/useHydrated";
 import { formatRelativeCalendarDate } from "@/lib/dates";
 import { readStoredUnits, storeUnits } from "@/lib/offline/workout-reference";
 import { getTodayPlannedSlots, localDateStr, toISODayOfWeek, type PlannedSlot } from "@/lib/planner";
@@ -26,7 +27,6 @@ type RecentWeight = Pick<DailyCheckin, "date" | "body_weight">;
 type LogOverview = {
   loading: boolean;
   units: Units;
-  dateLabel: string;
   todaySlots: PlannedSlot[];
   dayTypeNames: Record<string, string>;
   recentWorkout: RecentActivity | null;
@@ -192,7 +192,6 @@ function isToday(value: string | Date): boolean {
 
 function TodayPlanCard({
   loading,
-  dateLabel,
   slots,
   recentWorkout,
   recentRun,
@@ -201,7 +200,6 @@ function TodayPlanCard({
   className = "",
 }: {
   loading: boolean;
-  dateLabel: string;
   slots: PlannedSlot[];
   recentWorkout: RecentActivity | null;
   recentRun: RecentActivity | null;
@@ -209,6 +207,7 @@ function TodayPlanCard({
   onLogRun: () => void;
   className?: string;
 }) {
+  const hydrated = useHydrated();
   const workoutSlot = slots.find((slot) => slot.kind === "workout");
   const cardioSlot = slots.find((slot) => slot.kind === "cardio");
   const doneWorkoutToday = recentWorkout !== null && isToday(recentWorkout.start_time);
@@ -220,7 +219,9 @@ function TodayPlanCard({
     <section className={`card flex flex-col p-5 ${className}`} aria-labelledby="today-title">
       <div className="flex items-baseline justify-between gap-4">
         <h2 id="today-title" className="section-title">Today</h2>
-        <span className="text-sm text-muted">{dateLabel}</span>
+        <span className="text-sm text-muted">
+          {hydrated && new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}
+        </span>
       </div>
 
       <dl className="mt-4 grid grid-cols-2 gap-4">
@@ -427,7 +428,6 @@ export default function LogPage() {
   const [overview, setOverview] = useState<LogOverview>({
     loading: true,
     units: "imperial",
-    dateLabel: new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" }),
     todaySlots: [],
     dayTypeNames: {},
     recentWorkout: null,
@@ -506,7 +506,6 @@ export default function LogPage() {
     setOverview({
       loading: false,
       units: ((profileRes.data?.units ?? "imperial") as Units),
-      dateLabel: today.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" }),
       todaySlots,
       dayTypeNames: Object.fromEntries(dayTypes.map((dayType) => [dayType.id, dayType.name])),
       recentWorkout: ((workoutRes.data ?? [])[0] ?? null) as RecentActivity | null,
@@ -639,7 +638,6 @@ export default function LogPage() {
         <div className="mobile-landscape-stack grid gap-4 lg:grid-cols-2">
           <TodayPlanCard
             loading={overview.loading}
-            dateLabel={overview.dateLabel}
             slots={overview.todaySlots}
             recentWorkout={overview.recentWorkout}
             recentRun={overview.recentRun}
