@@ -116,6 +116,12 @@ npm run build
 
 GitHub Actions runs lint, tests, a production build and the browser tests on every pull request and every push to `main`.
 
+### Deploys
+
+Vercel builds every push to `main`, but the live site only switches to it once the `check` and `browser` jobs pass. They are listed in the Vercel project under Settings, Build and Deployment, Deployment Checks. They match the job names in `.github/workflows/ci.yml`, so renaming a job means updating it there too.
+
+If a migration is needed, run `supabase db push` before pushing the code that uses it.
+
 ### Browser Tests
 
 These open the built app in Safari's and Chrome's engines against a local Supabase with made-up athletes. They need Docker and the [Supabase CLI](https://supabase.com/docs/guides/cli).
