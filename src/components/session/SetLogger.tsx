@@ -8,10 +8,11 @@ import type { SessionSet, Units } from "@/types";
 interface Props {
   exerciseName: string;
   sets: SessionSet[];
-  suggestedSet: SessionSet | null;
+  /** Filled in until the first set is logged. May arrive late, because history loads over the network. */
+  suggestedSet: { weight: number; reps: number } | null;
   weightIncrement: number; // active display unit
   units: Units;
-  onAddSet: (set: { reps: number; weight: number; rpe: number }) => void; // weight always kg
+  onAddSet: (set: { reps: number; weight: number }) => void; // weight always kg
   onUpdateSet?: (setIndex: number, set: SessionSet) => void;
   onDeleteSet?: (setIndex: number) => void;
 }
@@ -40,11 +41,9 @@ function LoggedSetRow({
   const [editing, setEditing] = useState(false);
   const [repsStr, setRepsStr] = useState(String(set.reps));
   const [weightStr, setWeightStr] = useState(() => inputNumber(kgToDisplayWeight(set.weight, units)));
-  const [rpeStr, setRpeStr] = useState(String(set.rpe));
 
   const reps = Math.max(1, parseInt(repsStr) || 1);
   const weightDisplay = Math.max(0, parseFloat(weightStr) || 0);
-  const rpe = Math.min(10, Math.max(1, parseFloat(rpeStr) || 1));
   const canEdit = !!onUpdateSet;
   const canDelete = !!onDeleteSet;
 
@@ -55,11 +54,10 @@ function LoggedSetRow({
   function resetDraft() {
     setRepsStr(String(set.reps));
     setWeightStr(inputNumber(kgToDisplayWeight(set.weight, units)));
-    setRpeStr(String(set.rpe));
   }
 
   function handleSave() {
-    onUpdateSet?.(setIdx, { reps, weight: displayToKg(weightDisplay), rpe });
+    onUpdateSet?.(setIdx, { ...set, reps, weight: displayToKg(weightDisplay) });
     setEditing(false);
   }
 
@@ -91,7 +89,7 @@ function LoggedSetRow({
           </div>
         </div>
 
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2">
           <div className="flex flex-col gap-1">
             <label htmlFor={`${rowId}-weight`} className="text-xs text-muted">Weight ({unit})</label>
             <input
@@ -119,20 +117,6 @@ function LoggedSetRow({
               className="field min-w-0 text-center"
             />
           </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor={`${rowId}-rpe`} className="text-xs text-muted">RPE</label>
-            <input
-              id={`${rowId}-rpe`}
-              aria-label="RPE"
-              type="number"
-              inputMode="decimal"
-              step="0.5"
-              value={rpeStr}
-              onChange={(e) => setRpeStr(e.target.value)}
-              onBlur={() => setRpeStr(String(Math.min(10, Math.max(1, parseFloat(rpeStr) || 1))))}
-              className="field min-w-0 text-center"
-            />
-          </div>
         </div>
 
         <button
@@ -150,7 +134,7 @@ function LoggedSetRow({
     <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3 py-1 text-[0.9375rem]">
       <span className="text-muted">Set {setIdx + 1}</span>
       <span className="min-w-0 truncate tabular-nums">
-        {inputNumber(kgToDisplayWeight(set.weight, units))} {unit} × {set.reps} @ RPE {set.rpe}
+        {inputNumber(kgToDisplayWeight(set.weight, units))} {unit} × {set.reps}
       </span>
       <div className="flex items-center gap-2">
         <span className="hidden text-[0.8125rem] text-muted sm:inline">
@@ -177,9 +161,29 @@ function LoggedSetRow({
   );
 }
 
+/**
+ * An input that shows `seed` until it is edited, so history that loads late still fills it in. It also
+ * keeps still while focused: a value changing under the cursor would mix with what is being typed.
+ */
+function useSeededInput(seed: string) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const [held, setHeld] = useState<string | null>(null);
+  const value = typed ?? held ?? seed;
+  return {
+    value,
+    edited: typed !== null,
+    set: setTyped,
+    hold: () => setHeld(value),
+    release: () => setHeld(null),
+    reset: () => {
+      setTyped(null);
+      setHeld(null);
+    },
+  };
+}
+
 export function SetLogger({ exerciseName, sets, suggestedSet, weightIncrement, units, onAddSet, onUpdateSet, onDeleteSet }: Props) {
-  const lastSet = sets[sets.length - 1];
-  const seedSet = suggestedSet ?? lastSet;
+  const seedSet = sets[sets.length - 1] ?? suggestedSet;
   const unit = weightUnit(units);
 
   function kgToDisplay(kg: number) {
@@ -189,18 +193,20 @@ export function SetLogger({ exerciseName, sets, suggestedSet, weightIncrement, u
     return displayWeightToKg(v, units);
   }
 
-  const [repsStr, setRepsStr] = useState(String(seedSet?.reps ?? 8));
-  const [weightStr, setWeightStr] = useState(String(kgToDisplay(seedSet?.weight ?? 0)));
-  const [rpeStr, setRpeStr] = useState(String(seedSet?.rpe ?? 7));
+  const seedWeight = String(kgToDisplay(seedSet?.weight ?? 0));
+  const weightInput = useSeededInput(seedWeight);
+  const repsInput = useSeededInput(String(seedSet?.reps ?? 8));
 
-  const reps = Math.max(1, parseInt(repsStr) || 1);
-  const weightDisplay = parseFloat(weightStr) || 0;
-  const rpe = Math.min(10, Math.max(1, parseFloat(rpeStr) || 1));
+  const reps = Math.max(1, parseInt(repsInput.value) || 1);
+  const weightDisplay = Math.max(0, parseFloat(weightInput.value) || 0);
 
   const e1rmDisplay = kgToDisplay(computeE1RM(displayToKg(weightDisplay), reps));
 
   function handleAdd() {
-    onAddSet({ reps, weight: displayToKg(weightDisplay), rpe });
+    // The same weight again keeps its exact value instead of a rounded one.
+    onAddSet({ reps, weight: seedSet && weightInput.value === seedWeight ? seedSet.weight : displayToKg(weightDisplay) });
+    repsInput.reset();
+    weightInput.reset();
   }
 
   return (
@@ -228,36 +234,32 @@ export function SetLogger({ exerciseName, sets, suggestedSet, weightIncrement, u
           id="set-weight-input"
           label={`Weight (${unit})`}
           name="weight"
-          value={weightStr}
+          value={weightInput.value}
           step={weightIncrement}
           inputMode="decimal"
-          onChange={setWeightStr}
-          onCommit={() => setWeightStr(String(Math.max(0, roundDisplayWeight(parseFloat(weightStr) || 0))))}
-          onDecrease={() => setWeightStr(String(Math.max(0, roundDisplayWeight(weightDisplay - weightIncrement))))}
-          onIncrease={() => setWeightStr(String(roundDisplayWeight(weightDisplay + weightIncrement)))}
+          onChange={weightInput.set}
+          onFocus={weightInput.hold}
+          onBlur={() => {
+            weightInput.release();
+            if (weightInput.edited) weightInput.set(String(roundDisplayWeight(weightDisplay)));
+          }}
+          onDecrease={() => weightInput.set(String(Math.max(0, roundDisplayWeight(weightDisplay - weightIncrement))))}
+          onIncrease={() => weightInput.set(String(roundDisplayWeight(weightDisplay + weightIncrement)))}
         />
         <Stepper
           id="set-reps-input"
           label="Reps"
           name="reps"
-          value={repsStr}
+          value={repsInput.value}
           inputMode="numeric"
-          onChange={setRepsStr}
-          onCommit={() => setRepsStr(String(Math.max(1, parseInt(repsStr) || 1)))}
-          onDecrease={() => setRepsStr(String(Math.max(1, reps - 1)))}
-          onIncrease={() => setRepsStr(String(reps + 1))}
-        />
-        <Stepper
-          id="set-rpe-input"
-          label="RPE"
-          name="RPE"
-          value={rpeStr}
-          step={0.5}
-          inputMode="decimal"
-          onChange={setRpeStr}
-          onCommit={() => setRpeStr(String(Math.min(10, Math.max(1, parseFloat(rpeStr) || 1))))}
-          onDecrease={() => setRpeStr(String(Math.max(1, Math.round((rpe - 0.5) * 10) / 10)))}
-          onIncrease={() => setRpeStr(String(Math.min(10, Math.round((rpe + 0.5) * 10) / 10)))}
+          onChange={repsInput.set}
+          onFocus={repsInput.hold}
+          onBlur={() => {
+            repsInput.release();
+            if (repsInput.edited) repsInput.set(String(reps));
+          }}
+          onDecrease={() => repsInput.set(String(Math.max(1, reps - 1)))}
+          onIncrease={() => repsInput.set(String(reps + 1))}
         />
       </div>
 
@@ -276,7 +278,7 @@ export function SetLogger({ exerciseName, sets, suggestedSet, weightIncrement, u
   );
 }
 
-function Stepper({ id, label, name, value, step, inputMode, onChange, onCommit, onDecrease, onIncrease }: {
+function Stepper({ id, label, name, value, step, inputMode, onChange, onFocus, onBlur, onDecrease, onIncrease }: {
   id: string;
   label: string;
   name: string;
@@ -284,7 +286,8 @@ function Stepper({ id, label, name, value, step, inputMode, onChange, onCommit, 
   step?: number;
   inputMode: "decimal" | "numeric";
   onChange: (value: string) => void;
-  onCommit: () => void;
+  onFocus: () => void;
+  onBlur: () => void;
   onDecrease: () => void;
   onIncrease: () => void;
 }) {
@@ -302,7 +305,8 @@ function Stepper({ id, label, name, value, step, inputMode, onChange, onCommit, 
         step={step}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        onBlur={onCommit}
+        onFocus={onFocus}
+        onBlur={onBlur}
         className="figure h-12 w-24 rounded-xl bg-transparent text-center text-[2rem] text-white focus:bg-fill focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />
       <button type="button" aria-label={`Increase ${name}`} onClick={onIncrease} className={buttonClass}>

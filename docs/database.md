@@ -79,8 +79,11 @@ set_number INT NOT NULL
 reps INT NOT NULL
 weight NUMERIC NOT NULL
 rpe NUMERIC CHECK (rpe >= 1 AND rpe <= 10)
+feel TEXT CHECK (feel IN ('easy', 'good', 'hard'))
 created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 ```
+
+`feel` is answered once per exercise and is the same on all of its sets. When it is set, `rpe` is derived from it. When it is null, `rpe` is either an older entry or the default of 7, and `effort_score` uses 7.
 
 Later hardening adds non-validated constraints for positive set number/reps and non-negative weight.
 
@@ -227,7 +230,7 @@ What went wrong when an error screen appeared. `source` is `browser` or `server`
 
 ### `save_workout_session(p_start_time, p_duration, p_day_type_id, p_sets)`
 
-Validates authentication, start time, non-negative duration, at least one set, positive reps/set numbers, non-negative weight, and RPE in `1..10`. Inserts one `activities` row with `type = 'workout'`, then inserts all `session_sets` in one database function call.
+Validates authentication, start time, non-negative duration, at least one set, positive reps/set numbers, non-negative weight, RPE in `1..10`, and an optional `feel`. Inserts one `activities` row with `type = 'workout'`, then inserts all `session_sets` in one database function call.
 
 Saving again with the same start time updates that workout and replaces its sets, so retrying after a dropped connection never creates a duplicate.
 

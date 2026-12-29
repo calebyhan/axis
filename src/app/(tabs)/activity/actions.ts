@@ -3,14 +3,8 @@
 import { getSession } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-
-interface WorkoutSetPayload {
-  exercise_id: string;
-  set_number: number;
-  reps: number;
-  weight: number;
-  rpe: number;
-}
+import { manualRunError, manualRunRow, type ManualRun } from "@/lib/manual-run";
+import { workoutSetRows, workoutSetsError, type WorkoutSetPayload } from "@/lib/workout-payload";
 
 export async function deleteActivity(activityId: string): Promise<{ error: string | null }> {
   const { supabase, user } = await getSession();
@@ -42,41 +36,47 @@ export async function updateWorkoutSession(
     return { error: "A workout needs at least one set." };
   }
 
-  for (const set of setsPayload) {
-    if (!set.exercise_id) {
-      return { error: "Invalid exercise in workout." };
-    }
-    if (!Number.isInteger(set.set_number) || set.set_number <= 0) {
-      return { error: "Invalid set number." };
-    }
-    if (!Number.isInteger(set.reps) || set.reps <= 0) {
-      return { error: "Reps must be greater than zero." };
-    }
-    if (!Number.isFinite(set.weight) || set.weight < 0) {
-      return { error: "Weight cannot be negative." };
-    }
-    if (!Number.isFinite(set.rpe) || set.rpe < 1 || set.rpe > 10) {
-      return { error: "RPE must be between 1 and 10." };
-    }
-  }
-
-  const sets = setsPayload.map((set) => ({
-    exercise_id: set.exercise_id,
-    set_number: set.set_number,
-    reps: set.reps,
-    weight: set.weight,
-    rpe: set.rpe,
-  }));
+  const invalid = workoutSetsError(setsPayload);
+  if (invalid) return { error: invalid };
 
   const { error } = await supabase.rpc("update_workout_session", {
     p_activity_id: activityId,
-    p_sets: sets,
+    p_sets: workoutSetRows(setsPayload),
   });
 
   if (error) {
     console.error("[action] updateWorkoutSession failed", error.message);
     return { error: "Failed to update workout. Please try again." };
   }
+
+  revalidatePath("/dashboard");
+  revalidatePath("/activity");
+  revalidatePath(`/activity/${activityId}`);
+  revalidatePath("/stats");
+  return { error: null };
+}
+
+export async function updateManualRun(activityId: string, run: ManualRun): Promise<{ error: string | null }> {
+  const { supabase, user } = await getSession();
+  if (!user) return { error: "Not authenticated" };
+
+  const invalid = manualRunError(run);
+  if (invalid) return { error: invalid };
+
+  // Strava runs are left alone: the next sync would undo the change.
+  const { data, error } = await supabase
+    .from("activities")
+    .update(manualRunRow(run))
+    .eq("id", activityId)
+    .eq("user_id", user.id)
+    .eq("type", "manual_run")
+    .select("id");
+
+  if (error) {
+    console.error("[action] updateManualRun failed", error.message);
+    return { error: "Failed to update run. Please try again." };
+  }
+  if (data.length === 0) return { error: "This run no longer exists." };
 
   revalidatePath("/dashboard");
   revalidatePath("/activity");

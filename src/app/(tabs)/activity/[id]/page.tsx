@@ -4,6 +4,7 @@ export const metadata = { title: "Activity — Axis", description: "Activity det
 import { getActivityWithSets, getPreviousWorkoutByType } from "@/lib/queries/activity";
 import { getUserTimeZone, getUserUnits } from "@/lib/queries/profile";
 import { addMuscleTagSets, muscleTagSummaries } from "@/lib/muscle-tags";
+import type { ExerciseFeel } from "@/lib/exercise-feel";
 import { hasSplits, resolveSplitsForUnits } from "@/lib/splits";
 import { computeRunTrainingLoad } from "@/lib/training-load";
 import { formatZonedDate } from "@/lib/time-zone";
@@ -20,6 +21,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { DeleteActivityButton } from "@/components/activity/DeleteActivityButton";
+import { EditRunButton } from "@/components/activity/EditRunButton";
 import { RefreshStravaButton } from "@/components/activity/RefreshStravaButton";
 import { RouteMapExpandable } from "@/components/activity/RouteMapExpandable";
 import { WorkoutSetsEditor } from "@/components/activity/WorkoutSetsEditor";
@@ -198,7 +200,7 @@ export default async function ActivityDetailPage({
 
   // ── Workout: muscle coverage + exercise groups ──────────────────────────
   type ExerciseJoin = { name: string; primary_muscles: MuscleGroup[]; secondary_muscles?: MuscleGroup[]; muscle_tags?: string[] };
-  type SetRow = { id: string; exercise_id: string; set_number: number; reps: number; weight: number; rpe: number; exercise?: unknown };
+  type SetRow = { id: string; exercise_id: string; set_number: number; reps: number; weight: number; rpe: number | null; feel: ExerciseFeel | null; exercise?: unknown };
   function normalizeExercise(raw: unknown): ExerciseJoin | null {
     if (!raw) return null;
     return (Array.isArray(raw) ? raw[0] : raw) as ExerciseJoin ?? null;
@@ -264,7 +266,9 @@ export default async function ActivityDetailPage({
       set_number: set.set_number,
       reps: set.reps,
       weight: set.weight,
-      rpe: set.rpe,
+      // The RPE of a rated set comes from its rating, so it goes when the rating does.
+      rpe: set.feel ? null : set.rpe,
+      feel: set.feel,
     };
   });
 
@@ -349,6 +353,19 @@ export default async function ActivityDetailPage({
         </div>
         {isRun && activity.strava_activity_id && (
           <RefreshStravaButton stravaActivityId={activity.strava_activity_id} />
+        )}
+        {activity.type === "manual_run" && (
+          <EditRunButton
+            units={units}
+            run={{
+              id: activity.id,
+              start_time: activity.start_time,
+              duration: activity.duration ?? 0,
+              distance: activity.distance ?? 0,
+              suffer_score: activity.suffer_score ?? 0,
+              notes: activity.notes,
+            }}
+          />
         )}
         <DeleteActivityButton activityId={activity.id} />
       </div>

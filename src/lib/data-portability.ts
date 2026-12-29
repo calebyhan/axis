@@ -163,6 +163,7 @@ const SESSION_SET_COLUMNS = [
   "reps",
   "weight",
   "rpe",
+  "feel",
   "created_at",
 ] as const;
 

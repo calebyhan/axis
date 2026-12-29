@@ -35,6 +35,12 @@ describe("session timer", () => {
     expect(getSessionElapsedSeconds(paused, new Date("2026-05-16T13:00:00.000Z"))).toBe(605);
   });
 
+  it("never starts a timer for a workout entered afterwards", () => {
+    const past = session({ elapsedSeconds: 2700, timerStartedAt: null, isPast: true });
+    expect(startSessionTimer(past)).toBe(past);
+    expect(getSessionElapsedSeconds(past)).toBe(2700);
+  });
+
   it("continues from accumulated time when resumed", () => {
     const resumed = startSessionTimer(
       session({ elapsedSeconds: 605, timerStartedAt: null }),

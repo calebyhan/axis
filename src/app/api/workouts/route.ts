@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { autoGenerateWorkoutSummary } from "@/lib/ai/auto-generate";
 import { rememberTimeZone } from "@/lib/remember-time-zone";
 import { getSession } from "@/lib/supabase/server";
-import { workoutPayloadError, type SaveWorkoutPayload } from "@/lib/workout-payload";
+import { workoutPayloadError, workoutSetRows, type SaveWorkoutPayload } from "@/lib/workout-payload";
 
 export const runtime = "nodejs";
 
@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     p_start_time: new Date(body.start_time).toISOString(),
     p_duration: Math.floor(body.duration),
     p_day_type_id: body.day_type_id ?? null,
-    p_sets: body.sets.map(({ exercise_id, set_number, reps, weight, rpe }) => ({ exercise_id, set_number, reps, weight, rpe })),
+    p_sets: workoutSetRows(body.sets),
   });
 
   if (error) {

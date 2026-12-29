@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import type { DayType, SessionExercise, SessionState, SessionSet } from "@/types";
+import type { ExerciseFeel } from "@/lib/exercise-feel";
 import { saveDraft, getDraft, clearDraft } from "@/lib/idb/session-draft";
 import { pauseSessionTimer, startSessionTimer } from "@/lib/session-timer";
 
@@ -23,6 +24,7 @@ interface SessionContextValue {
   autosaveFailed: boolean;
   draftSaveStatus: DraftSaveStatus;
   startSession: (dayType: DayType | null) => void;
+  startPastSession: (startTime: Date, durationSeconds: number) => void;
   setDayTypeOverride: (dayType: DayType | null) => void;
   resumeDraft: () => void;
   discardDraft: () => void;
@@ -30,6 +32,7 @@ interface SessionContextValue {
   addSet: (exerciseId: string, set: SessionSet) => void;
   updateSet: (exerciseId: string, setIndex: number, set: SessionSet) => void;
   deleteSet: (exerciseId: string, setIndex: number) => void;
+  setExerciseFeel: (exerciseId: string, feel: ExerciseFeel | null) => void;
   skipRest: () => void;
   endSession: (finalSession?: SessionState) => SessionState;
   pauseSession: () => Promise<boolean>;
@@ -117,15 +120,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     };
   }, [persistDraft, session]);
 
-  const startSession = useCallback((dayType: DayType | null) => {
-    const now = new Date();
-    const newSession: SessionState = {
-      startTime: now,
-      timerStartedAt: now,
-      elapsedSeconds: 0,
-      dayType,
-      exercises: [],
-    };
+  const beginSession = useCallback((newSession: SessionState) => {
     setSession(newSession);
     setHasDraft(false);
     setDraftData(null);
@@ -134,6 +129,15 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setAutosaveFailed(false);
     setDraftSaveStatus("idle");
   }, []);
+
+  const startSession = useCallback((dayType: DayType | null) => {
+    const now = new Date();
+    beginSession({ startTime: now, timerStartedAt: now, elapsedSeconds: 0, dayType, exercises: [] });
+  }, [beginSession]);
+
+  const startPastSession = useCallback((startTime: Date, durationSeconds: number) => {
+    beginSession({ startTime, timerStartedAt: null, elapsedSeconds: durationSeconds, dayType: null, isPast: true, exercises: [] });
+  }, [beginSession]);
 
   const setDayTypeOverride = useCallback((dayType: DayType | null) => {
     setSession((prev) => (prev ? { ...prev, dayTypeOverride: dayType } : prev));
@@ -177,7 +181,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           if (ex.exerciseId !== exerciseId) return ex;
           return { ...ex, sets: [...ex.sets, set] };
         });
-        return { ...prev, restStartedAt, exercises: updatedExercises };
+        return { ...prev, restStartedAt: prev.isPast ? null : restStartedAt, exercises: updatedExercises };
       });
     },
     []
@@ -205,6 +209,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         return { ...ex, sets: ex.sets.filter((_, idx) => idx !== setIndex) };
       });
       return { ...prev, exercises: updatedExercises };
+    });
+  }, []);
+
+  const setExerciseFeel = useCallback((exerciseId: string, feel: ExerciseFeel | null) => {
+    setSession((prev) => prev && {
+      ...prev,
+      exercises: prev.exercises.map((ex) => (ex.exerciseId === exerciseId ? { ...ex, feel } : ex)),
     });
   }, []);
 
@@ -258,6 +269,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         autosaveFailed,
         draftSaveStatus,
         startSession,
+        startPastSession,
         setDayTypeOverride,
         resumeDraft,
         discardDraft,
@@ -265,6 +277,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         addSet,
         updateSet,
         deleteSet,
+        setExerciseFeel,
         skipRest,
         endSession,
         pauseSession,

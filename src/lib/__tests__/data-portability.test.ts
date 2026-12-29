@@ -68,7 +68,8 @@ describe("data portability", () => {
           set_number: 1,
           reps: 5,
           weight: 100,
-          rpe: 8,
+          rpe: 9,
+          feel: "hard",
         },
       ],
     });

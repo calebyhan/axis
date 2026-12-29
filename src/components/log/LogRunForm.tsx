@@ -1,68 +1,88 @@
 "use client";
 
 import { useState } from "react";
-import { z } from "zod";
 import { saveManualRun } from "@/app/(tabs)/log/actions";
+import { updateManualRun } from "@/app/(tabs)/activity/actions";
+import { DateTimeFields } from "@/components/ui/DateTimeFields";
+import { DurationFields, durationSeconds } from "@/components/ui/DurationFields";
+import { localTimeStr, parseLocalDateTime } from "@/lib/dates";
+import { manualRunError, type ManualRun } from "@/lib/manual-run";
+import { localDateStr } from "@/lib/planner";
 import { withSaveErrors } from "@/lib/save-request";
-import { distanceUnit } from "@/lib/units";
+import { distanceUnit, formatDistance } from "@/lib/units";
 import type { Units } from "@/types";
 
-const schema = z.object({
-  distance: z.number("Enter a distance").positive("Distance must be positive"),
-  hours: z.number().min(0),
-  minutes: z.number().min(0).max(59),
-  effort: z.number().min(1).max(5),
-  notes: z.string().optional(),
-});
+const METERS_PER_UNIT: Record<Units, number> = { imperial: 1609.344, metric: 1000 };
+const SUFFER_PER_EFFORT = 50;
 
 interface FormFields {
+  /** Null until changed, so a new run starts at the moment it is saved. */
+  start: { date: string; time: string } | null;
   distance: string;
-  hours: string;
-  minutes: string;
+  duration: { hours: string; minutes: string };
   effort: number;
   notes: string;
 }
 
-export function LogRunForm({ onSave, units = "metric" }: { onSave: () => void; units?: Units }) {
-  const [form, setForm] = useState<FormFields>({ distance: "", hours: "0", minutes: "30", effort: 3, notes: "" });
+function initialFields(run: ManualRun | undefined, units: Units): FormFields {
+  if (!run) return { start: null, distance: "", duration: { hours: "0", minutes: "30" }, effort: 3, notes: "" };
+  return {
+    start: null,
+    distance: formatDistance(run.distance / 1000, units),
+    duration: { hours: String(Math.floor(run.duration / 3600)), minutes: String(Math.floor((run.duration % 3600) / 60)) },
+    effort: Math.min(5, Math.max(1, Math.round(run.suffer_score / SUFFER_PER_EFFORT) + 1)),
+    notes: run.notes ?? "",
+  };
+}
+
+interface Props {
+  onSave: () => void;
+  units?: Units;
+  /** Edits this run instead of adding one. */
+  run?: ManualRun & { id: string };
+}
+
+export function LogRunForm({ onSave, units = "metric", run }: Props) {
+  const [openedAt] = useState(() => new Date());
+  const [initial] = useState(() => initialFields(run, units));
+  const [form, setForm] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  const shownStart = run ? new Date(run.start_time) : openedAt;
+  const start = form.start ?? { date: localDateStr(shownStart), time: localTimeStr(shownStart) };
 
   function setField<K extends keyof FormFields>(key: K, value: FormFields[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
   }
 
+  /** Fields left alone keep the saved value, which can be more exact than what the form shows. */
+  function enteredRun(): ManualRun {
+    const seconds = durationSeconds(form.duration);
+    const startTime = form.start ? parseLocalDateTime(form.start.date, form.start.time) : run ? shownStart : new Date();
+    return {
+      start_time: startTime?.toISOString() ?? "",
+      duration: run && seconds === durationSeconds(initial.duration) ? run.duration : seconds,
+      distance: run && form.distance === initial.distance ? run.distance : parseFloat(form.distance) * METERS_PER_UNIT[units],
+      suffer_score: run && form.effort === initial.effort ? run.suffer_score : (form.effort - 1) * SUFFER_PER_EFFORT,
+      notes: form.notes,
+    };
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError("");
-
-    const parsed = schema.safeParse({
-      distance: parseFloat(form.distance),
-      hours: parseInt(form.hours) || 0,
-      minutes: parseInt(form.minutes) || 0,
-      effort: form.effort,
-      notes: form.notes,
-    });
-
-    if (!parsed.success) {
-      setError(parsed.error.issues[0].message);
-      return;
-    }
+    const entered = enteredRun();
+    const invalid = manualRunError(entered);
+    setError(invalid ?? "");
+    if (invalid) return;
 
     setSaving(true);
-    const startedAt = new Date();
-    const durationSecs = parsed.data.hours * 3600 + parsed.data.minutes * 60;
-    const distanceM = units === "imperial" ? parsed.data.distance * 1609.344 : parsed.data.distance * 1000;
-
-    const result = await withSaveErrors(() => saveManualRun({
-      start_time: startedAt.toISOString(),
-      duration: durationSecs,
-      distance: distanceM,
-      suffer_score: (parsed.data.effort - 1) * 50,
-      notes: parsed.data.notes ?? null,
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    }), "Couldn't reach Axis. Check your connection and try again.");
-
+    const result = await withSaveErrors(
+      () => run
+        ? updateManualRun(run.id, entered)
+        : saveManualRun({ ...entered, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+      "Couldn't reach Axis. Check your connection and try again."
+    );
     setSaving(false);
     if (result.error) setError(result.error);
     else onSave();
@@ -70,11 +90,14 @@ export function LogRunForm({ onSave, units = "metric" }: { onSave: () => void; u
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <DateTimeFields idPrefix="log-run" {...start} onChange={(value) => setField("start", value)} />
+
       <div>
         <label htmlFor="log-run-distance" className="block mb-1.5 text-[0.8125rem] text-muted">Distance ({distanceUnit(units)})</label>
         <input
           id="log-run-distance"
           type="number"
+          inputMode="decimal"
           step="0.01"
           value={form.distance}
           onChange={(e) => setField("distance", e.target.value)}
@@ -84,34 +107,7 @@ export function LogRunForm({ onSave, units = "metric" }: { onSave: () => void; u
         />
       </div>
 
-      <div>
-        <div className="block mb-1.5 text-[0.8125rem] text-muted">Duration</div>
-        <div className="flex gap-2">
-          <label htmlFor="log-run-hours" className="sr-only">Hours</label>
-          <input
-            type="number"
-            min="0"
-            id="log-run-hours"
-            value={form.hours}
-            onChange={(e) => setField("hours", e.target.value)}
-            placeholder="0"
-            className="field flex-1 text-center"
-          />
-          <span className="text-muted self-center">h</span>
-          <label htmlFor="log-run-minutes" className="sr-only">Minutes</label>
-          <input
-            type="number"
-            min="0"
-            max="59"
-            id="log-run-minutes"
-            value={form.minutes}
-            onChange={(e) => setField("minutes", e.target.value)}
-            placeholder="30"
-            className="field flex-1 text-center"
-          />
-          <span className="text-muted self-center">m</span>
-        </div>
-      </div>
+      <DurationFields idPrefix="log-run" {...form.duration} onChange={(value) => setField("duration", value)} />
 
       <div>
         <div className="block mb-1.5 text-[0.8125rem] text-muted">Effort, 1 easy to 5 all out</div>
@@ -144,14 +140,14 @@ export function LogRunForm({ onSave, units = "metric" }: { onSave: () => void; u
         />
       </div>
 
-      {error && <p className="text-bad text-xs">{error}</p>}
+      {error && <p role="alert" className="text-bad text-xs">{error}</p>}
 
       <button
         type="submit"
         disabled={saving}
         className="btn btn-primary w-full"
       >
-        {saving ? "Saving…" : "Save run"}
+        {saving ? "Saving…" : run ? "Save changes" : "Save run"}
       </button>
     </form>
   );

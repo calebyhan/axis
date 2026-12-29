@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { updateWorkoutSession } from "@/app/(tabs)/activity/actions";
 import { ExerciseSearch } from "@/components/session/ExerciseSearch";
+import { FeelPicker } from "@/components/session/FeelPicker";
 import { computeE1RM } from "@/lib/e1rm";
+import { describeFeel, FEEL_LABELS, rpeFor, type ExerciseFeel } from "@/lib/exercise-feel";
 import { withSaveErrors } from "@/lib/save-request";
 import { createClient } from "@/lib/supabase/client";
 import { displayWeightToKg, formatWeight, kgToDisplayWeight, roundDisplayWeight, weightUnit } from "@/lib/units";
@@ -19,7 +22,9 @@ export interface EditableWorkoutSet {
   set_number: number;
   reps: number;
   weight: number;
-  rpe: number;
+  /** Typed in for the set before exercises were rated as a whole. */
+  rpe: number | null;
+  feel: ExerciseFeel | null;
 }
 
 interface Props {
@@ -33,6 +38,7 @@ interface ExerciseGroup {
   name: string;
   primaryMuscles: MuscleGroup[];
   secondaryMuscles: MuscleGroup[];
+  feel: ExerciseFeel | null;
   sets: EditableWorkoutSet[];
 }
 
@@ -53,6 +59,7 @@ function groupSets(rows: EditableWorkoutSet[]): ExerciseGroup[] {
       name: row.exercise_name,
       primaryMuscles: row.primary_muscles,
       secondaryMuscles: row.secondary_muscles,
+      feel: row.feel,
       sets: [row],
     });
   }
@@ -78,7 +85,8 @@ function makePayload(rows: EditableWorkoutSet[]) {
     set_number: set.set_number,
     reps: set.reps,
     weight: set.weight,
-    rpe: set.rpe,
+    rpe: rpeFor(set.feel, set.rpe),
+    feel: set.feel,
   }));
 }
 
@@ -118,8 +126,12 @@ export function WorkoutSetsEditor({ activityId, initialSets, units }: Props) {
 
   const groups = useMemo(() => groupSets(editing ? draftSets : committedSets), [committedSets, draftSets, editing]);
 
-  function updateDraft(rowId: string, patch: Partial<Pick<EditableWorkoutSet, "reps" | "weight" | "rpe">>) {
+  function updateDraft(rowId: string, patch: Partial<Pick<EditableWorkoutSet, "reps" | "weight">>) {
     setDraftSets((prev) => prev.map((set) => (set.row_id === rowId ? { ...set, ...patch } : set)));
+  }
+
+  function setFeel(exerciseId: string, feel: ExerciseFeel | null) {
+    setDraftSets((prev) => prev.map((set) => (set.exercise_id === exerciseId ? { ...set, feel } : set)));
   }
 
   function deleteDraft(rowId: string) {
@@ -137,7 +149,8 @@ export function WorkoutSetsEditor({ activityId, initialSets, units }: Props) {
       set_number: group.sets.length + 1,
       reps: previous?.reps ?? 8,
       weight: previous?.weight ?? 0,
-      rpe: previous?.rpe ?? 7,
+      rpe: previous?.rpe ?? null,
+      feel: group.feel,
     };
     setDraftSets((prev) => {
       const insertAfter = findLastExerciseIndex(prev, group.exerciseId);
@@ -162,7 +175,8 @@ export function WorkoutSetsEditor({ activityId, initialSets, units }: Props) {
       set_number: 1,
       reps: 8,
       weight: 0,
-      rpe: 7,
+      rpe: null,
+      feel: null,
     };
     setDraftSets((prev) => normalizeRows([...prev, newSet]));
   }
@@ -218,7 +232,10 @@ export function WorkoutSetsEditor({ activityId, initialSets, units }: Props) {
             return (
               <div key={group.exerciseId} className="px-5 py-4">
                 <div className="mb-2 flex items-baseline justify-between gap-4">
-                  <h3 className="min-w-0 truncate text-[0.9375rem] font-semibold">{group.name}</h3>
+                  <h3 className="min-w-0 truncate text-[0.9375rem] font-semibold">
+                    <Link href={`/stats/exercise/${group.exerciseId}`} className="hover:text-accent">{group.name}</Link>
+                    {group.feel && <span className="text-[0.8125rem] font-normal text-muted">, {FEEL_LABELS[group.feel]}</span>}
+                  </h3>
                   {bestE1RM > 0 && (
                     <span className="shrink-0 text-[0.8125rem] text-muted">
                       Best e1RM <span className="font-medium text-white">{formatWeight(bestE1RM, units)} {unit}</span>
@@ -230,7 +247,7 @@ export function WorkoutSetsEditor({ activityId, initialSets, units }: Props) {
                     <div key={set.row_id} className="grid grid-cols-[1.25rem_minmax(0,1fr)_4rem_5.5rem] items-baseline gap-x-3 text-[0.9375rem] tabular-nums">
                       <span className="text-faint"><span className="sr-only">Set </span>{set.set_number}</span>
                       <span>{formatWeight(set.weight, units)} × {set.reps}</span>
-                      <span className="text-[0.8125rem] text-muted">RPE {set.rpe}</span>
+                      <span className="text-[0.8125rem] text-muted">{group.feel ? null : describeFeel(null, set.rpe)}</span>
                       <span className="text-right text-[0.8125rem] text-muted">{formatWeight(computeE1RM(set.weight, set.reps), units)} e1RM</span>
                     </div>
                   ))}
@@ -299,6 +316,9 @@ export function WorkoutSetsEditor({ activityId, initialSets, units }: Props) {
                 />
               ))}
             </div>
+            <div className="mt-3">
+              <FeelPicker exerciseName={group.name} value={group.feel} onChange={(feel) => setFeel(group.exerciseId, feel)} />
+            </div>
           </div>
         ))}
 
@@ -321,12 +341,11 @@ function EditableSetRow({
   set: EditableWorkoutSet;
   unit: string;
   units: Units;
-  onChange: (patch: Partial<Pick<EditableWorkoutSet, "reps" | "weight" | "rpe">>) => void;
+  onChange: (patch: Partial<Pick<EditableWorkoutSet, "reps" | "weight">>) => void;
   onDelete: () => void;
 }) {
   const [weightStr, setWeightStr] = useState(() => displayNumber(kgToDisplayWeight(set.weight, units)));
   const [repsStr, setRepsStr] = useState(String(set.reps));
-  const [rpeStr, setRpeStr] = useState(String(set.rpe));
 
   function commitWeight(value: string) {
     const displayWeight = Math.max(0, parseFloat(value) || 0);
@@ -337,12 +356,8 @@ function EditableSetRow({
     onChange({ reps: Math.max(1, parseInt(value) || 1) });
   }
 
-  function commitRpe(value: string) {
-    onChange({ rpe: Math.min(10, Math.max(1, parseFloat(value) || 1)) });
-  }
-
   return (
-    <div className="grid gap-2 rounded-lg bg-fill p-3 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,0.75fr)_minmax(0,0.75fr)_auto] sm:items-end">
+    <div className="grid gap-2 rounded-lg bg-fill p-3 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
       <div className="text-xs text-muted sm:pb-2">Set {set.set_number}</div>
       <label className="flex min-w-0 flex-col gap-1">
         <span className="text-xs text-muted">Weight ({unit})</span>
@@ -372,23 +387,6 @@ function EditableSetRow({
             commitReps(event.target.value);
           }}
           onBlur={() => setRepsStr(String(Math.max(1, parseInt(repsStr) || 1)))}
-          className="field min-w-0 text-center"
-        />
-      </label>
-      <label className="flex min-w-0 flex-col gap-1">
-        <span className="text-xs text-muted">RPE</span>
-        <input
-          type="number"
-          inputMode="decimal"
-          step="0.5"
-          min="1"
-          max="10"
-          value={rpeStr}
-          onChange={(event) => {
-            setRpeStr(event.target.value);
-            commitRpe(event.target.value);
-          }}
-          onBlur={() => setRpeStr(String(Math.min(10, Math.max(1, parseFloat(rpeStr) || 1))))}
           className="field min-w-0 text-center"
         />
       </label>

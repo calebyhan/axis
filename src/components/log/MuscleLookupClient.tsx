@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { MuscleHeatmap } from "@/components/heatmap/MuscleHeatmap";
 import { computeE1RM } from "@/lib/e1rm";
+import { describeFeel, type ExerciseFeel } from "@/lib/exercise-feel";
 import { muscleTagLabel } from "@/lib/muscle-tags";
 import { createClient } from "@/lib/supabase/client";
 import { formatWeight, weightUnit } from "@/lib/units";
@@ -25,6 +26,7 @@ type HistoryRow = {
   reps: number;
   weight: number;
   rpe: number | null;
+  feel: ExerciseFeel | null;
   created_at: string;
   activities?: ActivityRelation | ActivityRelation[] | null;
 };
@@ -37,6 +39,7 @@ type SetRecord = {
   reps: number;
   weight: number;
   rpe: number | null;
+  feel: ExerciseFeel | null;
   e1rm: number;
 };
 
@@ -137,6 +140,7 @@ function groupHistory(rows: HistoryRow[]): SessionGroup[] {
       reps: row.reps,
       weight: row.weight,
       rpe: row.rpe,
+      feel: row.feel,
       e1rm: computeE1RM(row.weight, row.reps),
     };
 
@@ -343,10 +347,10 @@ function HistoryPanel({
             {selectedExercise ? selectedExercise.name : "No exercise selected"}
           </div>
         </div>
-        {setCount > 0 && (
-          <span className="shrink-0 text-sm text-muted">
-            {setCount} set{setCount === 1 ? "" : "s"}
-          </span>
+        {selectedExercise && setCount > 0 && (
+          <Link href={`/stats/exercise/${selectedExercise.id}`} className="btn btn-sm shrink-0">
+            Full history
+          </Link>
         )}
       </div>
 
@@ -381,7 +385,7 @@ function HistoryPanel({
                       <span className="text-muted">Set {set.setNumber}</span>
                       <span>
                         {formatWeight(set.weight, units)} {unit} × {set.reps}
-                        {set.rpe ? <span className="text-muted"> @ RPE {set.rpe}</span> : null}
+                        {describeFeel(set.feel, set.rpe) && <span className="text-muted">, {describeFeel(set.feel, set.rpe)}</span>}
                       </span>
                       <span className="text-right text-muted">{formatWeight(set.e1rm, units)}</span>
                     </div>
@@ -530,7 +534,7 @@ export function MuscleLookupClient() {
 
       const queryBuilder = supabase
         .from("session_sets")
-        .select("id, activity_id, set_number, reps, weight, rpe, created_at, activities!inner(id, start_time, type, user_id)")
+        .select("id, activity_id, set_number, reps, weight, rpe, feel, created_at, activities!inner(id, start_time, type, user_id)")
         .eq("exercise_id", selectedExerciseId)
         .eq("activities.type", "workout")
         .eq("activities.user_id", userId)

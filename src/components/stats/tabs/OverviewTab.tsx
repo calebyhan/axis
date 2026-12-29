@@ -26,7 +26,7 @@ interface WorkoutSummary {
   sessionCount: number;
   totalSets: number;
   totalVolume: number;
-  topExercises: { name: string; volume: number; sets: number }[];
+  topExercises: { id: string; name: string; volume: number; sets: number }[];
   muscleCoverage: Partial<Record<MuscleGroup, number>>;
   muscleDetails: MuscleHeatmapDetails;
   strengthBalance: StrengthBalanceSummary;

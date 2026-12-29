@@ -1,6 +1,7 @@
 "use client";
 
 import { formatRelativeCalendarDate } from "@/lib/dates";
+import { describeFeel } from "@/lib/exercise-feel";
 import { kgToDisplayWeight, roundDisplayWeight, weightUnit } from "@/lib/units";
 import type { LastSessionExercise, LastSessionSummary } from "@/lib/last-session";
 import type { Units } from "@/types";
@@ -27,12 +28,13 @@ function sessionTitle({ summary, dayTypeName, matchedDayTypeName }: LastSessionC
 
 function TopSetLine({ exercise, units }: { exercise: LastSessionExercise; units: Units }) {
   const { topSet, setCount } = exercise;
+  const rating = describeFeel(topSet.feel, topSet.rpe);
   const weight = roundDisplayWeight(kgToDisplayWeight(topSet.weight, units));
 
   return (
     <span className="text-[0.8125rem] text-muted">
       {setCount} set{setCount === 1 ? "" : "s"}, top {weight} {weightUnit(units)} × {topSet.reps}
-      {topSet.rpe !== null ? ` @ RPE ${topSet.rpe}` : ""}
+      {rating && `, ${rating}`}
     </span>
   );
 }

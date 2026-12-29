@@ -5,10 +5,15 @@ import type { Exercise, MuscleGroup } from "@/types";
 import { summarizeMuscleTags } from "@/lib/muscle-tags";
 import { muscleGroupLabel, searchExercises } from "@/lib/exercise-search";
 
+const RECENT_COUNT = 8;
+const UNSEARCHED_COUNT = 40;
+
 interface Props {
   exercises: Exercise[];
   onSelect: (exercise: Exercise) => void;
   scoredOrder?: string[];
+  /** Listed first until a search is typed, most recent first. */
+  recentIds?: string[];
   defaultMuscles?: MuscleGroup[];
   collapseUntilTyped?: boolean;
 }
@@ -17,6 +22,7 @@ export function ExerciseSearch({
   exercises,
   onSelect,
   scoredOrder,
+  recentIds,
   defaultMuscles,
   collapseUntilTyped = false,
 }: Props) {
@@ -41,20 +47,24 @@ export function ExerciseSearch({
     );
   }, [exercises, activeMuscs]);
 
-  const results = useMemo(() => {
-    const pool = filtered;
-    if (!normalizedQuery) {
-      if (scoredOrder && scoredOrder.length > 0) {
-        const idMap = new Map(pool.map((e) => [e.id, e]));
-        const ordered = scoredOrder.flatMap((id) => (idMap.has(id) ? [idMap.get(id)!] : []));
-        const rest = pool.filter((e) => !scoredOrder.includes(e.id));
-        return [...ordered, ...rest].slice(0, 40);
-      }
-      return pool.slice(0, 40);
-    }
+  const { recent, results } = useMemo(() => {
+    if (normalizedQuery) return { recent: [], results: searchExercises(filtered, normalizedQuery, 20) };
 
-    return searchExercises(pool, normalizedQuery, 20);
-  }, [filtered, normalizedQuery, scoredOrder]);
+    const remaining = new Map(filtered.map((exercise) => [exercise.id, exercise]));
+    const take = (ids: string[], limit = Infinity) => {
+      const taken: Exercise[] = [];
+      for (const id of ids) {
+        if (taken.length >= limit) break;
+        const exercise = remaining.get(id);
+        if (exercise && remaining.delete(id)) taken.push(exercise);
+      }
+      return taken;
+    };
+    return {
+      recent: take(recentIds ?? [], RECENT_COUNT),
+      results: [...take(scoredOrder ?? []), ...remaining.values()].slice(0, UNSEARCHED_COUNT),
+    };
+  }, [filtered, normalizedQuery, recentIds, scoredOrder]);
 
   function toggleMuscle(m: MuscleGroup) {
     setSelectedMuscles((prev) => {
@@ -117,26 +127,35 @@ export function ExerciseSearch({
 
       {(!collapseUntilTyped || query.trim()) && (
         <ul className="card max-h-[45vh] divide-y divide-line overflow-y-auto">
-          {results.map((ex) => (
-            <li key={ex.id}>
-              <button
-                type="button"
-                onClick={() => onSelect(ex)}
-                className="row-hover w-full px-4 py-3 text-left"
-              >
-                <div className="text-[0.9375rem] font-medium">{ex.name}</div>
-                <div className="mt-0.5 text-[0.8125rem] capitalize text-muted">
-                  {ex.equipment}, {ex.movement_pattern.replace(/_/g, " ")}
-                  {(ex.muscle_tags ?? []).length > 0 ? `, ${summarizeMuscleTags(ex.muscle_tags)}` : ""}
-                </div>
-              </button>
-            </li>
-          ))}
-          {results.length === 0 && (
+          {recent.length > 0 && <ListHeading>Recent</ListHeading>}
+          {recent.map((ex) => <ExerciseOption key={ex.id} exercise={ex} onSelect={onSelect} />)}
+          {recent.length > 0 && results.length > 0 && (
+            <ListHeading>{scoredOrder?.length ? "To balance your week" : "More exercises"}</ListHeading>
+          )}
+          {results.map((ex) => <ExerciseOption key={ex.id} exercise={ex} onSelect={onSelect} />)}
+          {recent.length + results.length === 0 && (
             <li className="text-muted text-sm text-center py-6">No exercises found</li>
           )}
         </ul>
       )}
     </div>
+  );
+}
+
+function ListHeading({ children }: { children: string }) {
+  return <li className="bg-fill px-4 py-1.5 text-[0.8125rem] text-muted">{children}</li>;
+}
+
+function ExerciseOption({ exercise, onSelect }: { exercise: Exercise; onSelect: (exercise: Exercise) => void }) {
+  return (
+    <li>
+      <button type="button" onClick={() => onSelect(exercise)} className="row-hover w-full px-4 py-3 text-left">
+        <div className="text-[0.9375rem] font-medium">{exercise.name}</div>
+        <div className="mt-0.5 text-[0.8125rem] capitalize text-muted">
+          {exercise.equipment}, {exercise.movement_pattern.replace(/_/g, " ")}
+          {(exercise.muscle_tags ?? []).length > 0 ? `, ${summarizeMuscleTags(exercise.muscle_tags)}` : ""}
+        </div>
+      </button>
+    </li>
   );
 }

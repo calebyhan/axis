@@ -44,3 +44,15 @@ export function formatRelativeCalendarDate(
 
   return date.toLocaleDateString("en-US", options.fallback ?? { month: "short", day: "numeric" });
 }
+
+/** `HH:MM` on this device, as time inputs want it. */
+export function localTimeStr(date: Date): string {
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+/** Reads the values of a date and a time input as a moment on this device. */
+export function parseLocalDateTime(date: string, time: string): Date | null {
+  if (!DATE_ONLY_RE.test(date) || !/^\d{2}:\d{2}/.test(time)) return null;
+  const parsed = new Date(`${date}T${time}`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}

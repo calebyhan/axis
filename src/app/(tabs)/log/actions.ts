@@ -4,38 +4,20 @@ import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/supabase/server";
 import { autoGenerateRunSummary } from "@/lib/ai/auto-generate";
+import { manualRunError, manualRunRow, type ManualRun } from "@/lib/manual-run";
 import { rememberTimeZone } from "@/lib/remember-time-zone";
-
-interface SaveManualRunPayload {
-  start_time?: string;
-  duration: number;
-  distance: number;
-  suffer_score: number;
-  notes: string | null;
-  timezone?: string;
-}
 
 interface SaveBodyWeightPayload {
   date: string;
   body_weight: number;
 }
 
-export async function saveManualRun(payload: SaveManualRunPayload): Promise<{ error: string | null }> {
+export async function saveManualRun(payload: ManualRun & { timezone?: string }): Promise<{ error: string | null }> {
   const { supabase, user } = await getSession();
   if (!user) return { error: "Not authenticated" };
 
-  const startTime = new Date(payload.start_time ?? Date.now());
-  if (Number.isNaN(startTime.getTime())) {
-    return { error: "Invalid run start time." };
-  }
-
-  if (!Number.isFinite(payload.duration) || payload.duration <= 0) {
-    return { error: "Enter a valid duration." };
-  }
-
-  if (!Number.isFinite(payload.distance) || payload.distance <= 0) {
-    return { error: "Enter a valid distance." };
-  }
+  const invalid = manualRunError(payload);
+  if (invalid) return { error: invalid };
 
   await rememberTimeZone(supabase, user.id, payload.timezone);
 
@@ -45,11 +27,7 @@ export async function saveManualRun(payload: SaveManualRunPayload): Promise<{ er
       user_id: user.id,
       type: "manual_run",
       source: "manual",
-      start_time: startTime.toISOString(),
-      duration: Math.floor(payload.duration),
-      distance: payload.distance,
-      suffer_score: payload.suffer_score,
-      notes: payload.notes,
+      ...manualRunRow(payload),
     })
     .select("id")
     .single();

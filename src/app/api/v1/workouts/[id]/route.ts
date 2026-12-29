@@ -12,7 +12,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const { data, error: dbError } = await auth.supabase
     .from("activities")
     .select(
-      "id, start_time, duration, notes, session_sets(set_number, reps, weight, rpe, exercises(name))"
+      "id, start_time, duration, notes, session_sets(set_number, reps, weight, rpe, feel, exercises(name))"
     )
     .eq("user_id", auth.userId)
     .eq("type", "workout")

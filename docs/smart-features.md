@@ -12,14 +12,34 @@ Everything on this page is rule-based TypeScript and SQL and works without AI. O
 - Exercise search defaults to the scheduled strength day type's `muscle_focus` when available.
 - Exercise search uses Fuse.js over exercise name/category after muscle filtering.
 
-### Recent Stats Panel
+### Next Set
 
-When an exercise has prior logged sets, the session flow shows:
+`src/lib/next-set.ts` suggests a weight and reps for an exercise. The first rule that matches wins:
 
-- Last session sets.
-- All-time best e1RM.
-- Last five session e1RM trend.
-- One suggested set based on recent e1RM trend.
+| Situation | Suggestion |
+|---|---|
+| No history | Nothing |
+| 4 to 8 weeks since last time | About 10% lighter |
+| Over 8 weeks since last time | About 20% lighter |
+| Last session lighter than the one before, for the first time, and not because it was suggested | The earlier weight |
+| Missed twice in a row at this weight | One step down |
+| Tapped Hard, or missed | Same weight |
+| Hit, and tapped Easy | One step up |
+| Hit, on the way back from a break | One step up, no further than the old weight |
+| Hit twice in a row at this weight, neither Hard | One step up |
+| Otherwise | Same weight |
+
+- **Working weight:** the heaviest in a session. Lighter sets are ignored.
+- **Usual reps:** the middle value of the first working set over the last 8 sessions. Reaching it is a **hit**.
+- **Step:** the exercise's most common increase once used at least twice, otherwise 5 lb or 2.5 kg.
+- Exercises without weight go up and down in reps instead.
+- RPE is not used, because most of it was entered out of habit.
+
+### Estimated 1RM Trend
+
+`src/lib/e1rm-trend.ts` draws one dot per session, from the best set at the working weight, spaced by date. The line averages the best 3 of the last 5 sessions, so one or two bad days do not move it. It needs 3 sessions, and starts over after 4 weeks off.
+
+"Best e1RM" and personal records count every set, including drop sets.
 
 ### Session Coverage
 
@@ -72,12 +92,12 @@ Stats Load computes:
 
 `src/lib/lift-progress.ts` flags a lift that has gone at least 4 sessions and 21 days without improving by 0.5%.
 
-- Each session is scored by its best set: `weight * (1 + (reps + 10 - rpe) / 30)`. This counts reps left in reserve, so the same set at a lower RPE is progress.
+- Each session is scored by its best set: `weight * (1 + (reps + 10 - rpe) / 30)`. This counts reps left in reserve, so the same set at a lower RPE is progress. RPE comes from Easy, Good or Hard (6, 7, 9), and is 7 without an answer. RPE typed in per set, before that question existed, is ignored.
 - Only the last 120 days count. After a break of more than 28 days, only the sessions since the break count.
 - Lifts not trained in the last 21 days and lifts logged without weight are ignored.
 - A lift is "slipping" when its last two sessions are both more than 5% below its best, otherwise "level".
 
-Stalled lifts appear on the Stats Overview and Workout tabs, and on the exercise while logging.
+Stalled lifts appear on the Stats Overview and Workout tabs, on the exercise's page, and on the exercise while logging.
 
 ### Deload Detection
 

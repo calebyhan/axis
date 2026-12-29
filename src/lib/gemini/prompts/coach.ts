@@ -8,6 +8,7 @@ import type {
   GoalProgressEntry,
 } from "@/lib/queries/coach";
 import { distanceUnit, formatDistance, formatPace, formatWeight, weightUnit } from "@/lib/units";
+import { describeFeel } from "@/lib/exercise-feel";
 import type { HRZone } from "@/lib/hr-zones";
 import { formatPaceSeconds, paceSecondsPerKmToUnitSeconds, PACE_ZONE_NAMES, type PaceZone } from "@/lib/pace-zones";
 import type { StrengthBalanceSummary } from "@/lib/strength-balance";
@@ -78,10 +79,13 @@ function describeCardio(entry: CoachCardioEntry, units: Units): string {
   return `- ${dayLabel(entry.date, entry.daysAgo)}: ${parts.join(", ")}`;
 }
 
-function describeSets(sets: { reps: number; weight: number; rpe: number | null }[], units: Units): string {
-  return sets
-    .map((set) => `${set.reps}x${formatWeight(set.weight, units)}${set.rpe != null ? `@${set.rpe}` : ""}`)
-    .join(", ");
+function describeExercise({ name, feel, sets }: CoachWorkoutEntry["exercises"][number], units: Units): string {
+  const list = sets.map((set) => {
+    // Rated once per exercise now. Older sets may have an RPE of their own.
+    const oldRating = feel ? null : describeFeel(null, set.rpe);
+    return `${set.reps}x${formatWeight(set.weight, units)}${oldRating ? ` @ ${oldRating}` : ""}`;
+  });
+  return `${name}: ${list.join(", ")}${feel ? ` (felt ${feel})` : ""}`;
 }
 
 function describeWorkout(entry: CoachWorkoutEntry, units: Units): string {
@@ -98,7 +102,7 @@ function describeWorkout(entry: CoachWorkoutEntry, units: Units): string {
   }
 
   const lines = entry.exercises.map(
-    (exercise) => `    - ${exercise.name}: ${describeSets(exercise.sets, units)}`
+    (exercise) => `    - ${describeExercise(exercise, units)}`
   );
   if (entry.notes) lines.push(`    - note: ${entry.notes}`);
   return [header, ...lines].join("\n");

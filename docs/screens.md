@@ -36,8 +36,12 @@ Chronological feed of Strava runs/rides, manual runs, and workouts.
 
 - Muscle heatmap thumbnail from `session_sets -> exercises.primary_muscles`.
 - Duration, total volume, and exercise count.
-- Detail view shows exercise-by-exercise sets/reps/weight/RPE and supports editing sets.
+- Detail view shows each exercise's sets, reps, weight and how it felt, links to the exercise's page, and supports editing sets.
 - Workouts can receive linked Strava biometric fields through webhook auto-linking or pending-link resolution.
+
+### Manual Runs
+
+- The pencil on the detail view edits date, distance, duration, effort and notes. Strava runs cannot be edited.
 
 ### Pending Strava Links
 
@@ -53,7 +57,8 @@ Primary manual input surface.
 - **Waiting to sync:** finished workouts that have not reached the server yet, with a manual retry.
 - **Resume draft:** appears when an active or saved workout draft exists.
 - **Start Workout Session:** opens the full session flow.
-- **Log Run:** imports recent Strava activities or saves a manual run.
+- **Log past workout:** enters a forgotten workout on its own date, without a timer. Hidden while a workout is unfinished.
+- **Log Run:** imports recent Strava activities or saves a manual run, now or on an earlier date.
 - **Log Body Weight:** upserts one body-weight value per date.
 - **Strava import preview:** shows the newest unimported supported Strava activity from the last 90 days.
 - **Recent context:** most recent workout, run, and weigh-in.
@@ -78,7 +83,11 @@ Time filter: Week / Month / Year / All.
 - Muscle coverage heatmap for the selected range.
 - Weekly volume chart.
 - Stalled lifts, when there are any.
-- Top exercises by lifted volume.
+- Top exercises by lifted volume. These and stalled lifts link to the exercise's page.
+
+### Exercise Page
+
+`/stats/exercise/[id]`, also linked from workouts and Muscle lookup. Best e1RM (or most reps without weight), trend chart, stall note, and every session with links to the workouts.
 
 ### Running Tab
 

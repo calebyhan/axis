@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   BarChart,
   Bar,
@@ -24,7 +25,7 @@ interface WorkoutSummary {
   sessionCount: number;
   totalSets: number;
   totalVolume: number;
-  topExercises: { name: string; volume: number; sets: number }[];
+  topExercises: { id: string; name: string; volume: number; sets: number }[];
   muscleCoverage: Partial<Record<MuscleGroup, number>>;
   muscleDetails: MuscleHeatmapDetails;
   strengthBalance: StrengthBalanceSummary;
@@ -134,7 +135,7 @@ export default function WorkoutTab({ workoutSummary, volumeChartData, stalledLif
             <ul className="mt-3 divide-y divide-line">
               {stalledLifts.map((lift) => (
                 <li key={lift.exerciseId} className="flex items-baseline justify-between gap-4 py-2.5 last:pb-0">
-                  <span className="min-w-0 truncate text-[0.9375rem] font-medium">{lift.name}</span>
+                  <Link href={`/stats/exercise/${lift.exerciseId}`} className="min-w-0 truncate text-[0.9375rem] font-medium hover:text-accent">{lift.name}</Link>
                   <span className={`shrink-0 text-[0.8125rem] ${lift.slipping ? "text-warn" : "text-muted"}`}>
                     {lift.slipping ? "Slipping" : "Level"}, {lift.sessions} sessions
                   </span>
@@ -154,9 +155,9 @@ export default function WorkoutTab({ workoutSummary, volumeChartData, stalledLif
                   const displayVol = units === "imperial" ? Math.round(ex.volume * 2.20462) : ex.volume;
                   const maxDisplay = units === "imperial" ? Math.round(maxVol * 2.20462) : maxVol;
                   return (
-                    <div key={ex.name} className="flex flex-col gap-1">
+                    <div key={ex.id} className="flex flex-col gap-1">
                       <div className="flex min-w-0 flex-col gap-1 text-sm sm:flex-row sm:justify-between">
-                        <span className="font-medium truncate pr-2">{ex.name}</span>
+                        <Link href={`/stats/exercise/${ex.id}`} className="truncate pr-2 font-medium hover:text-accent">{ex.name}</Link>
                         <span className="text-muted shrink-0">
                           {formatWeight(ex.volume, units)} {weightUnit(units)}, {ex.sets} sets
                         </span>

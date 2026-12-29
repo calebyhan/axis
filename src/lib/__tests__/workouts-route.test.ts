@@ -44,8 +44,13 @@ describe("POST /api/workouts", () => {
       p_start_time: valid.start_time,
       p_duration: 61,
       p_day_type_id: null,
-      p_sets: valid.sets,
+      p_sets: [{ ...valid.sets[0], feel: null }],
     });
+  });
+
+  it("saves how an exercise felt", async () => {
+    await post({ ...valid, sets: [{ ...valid.sets[0], rpe: 9, feel: "hard", extra: 1 }] });
+    expect(state.rpc.mock.calls[0][1].p_sets).toEqual([{ ...valid.sets[0], rpe: 9, feel: "hard" }]);
   });
 
   it("never saves one account's queued workout to another", async () => {
@@ -64,6 +69,7 @@ describe("POST /api/workouts", () => {
     [{ ...valid, start_time: "soon" }],
     [{ ...valid, sets: [{ ...valid.sets[0], reps: 0 }] }],
     [{ ...valid, sets: [{ ...valid.sets[0], rpe: 11 }] }],
+    [{ ...valid, sets: [{ ...valid.sets[0], feel: "brutal" }] }],
   ])("rejects invalid input %#", async (body) => {
     expect((await post(body)).status).toBe(400);
     expect(state.rpc).not.toHaveBeenCalled();

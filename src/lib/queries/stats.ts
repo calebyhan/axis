@@ -216,10 +216,10 @@ function workoutSummary(
     }
   }
 
-  const topExercises = Array.from(exerciseVolume.values())
-    .sort((a, b) => b.volume - a.volume)
+  const topExercises = Array.from(exerciseVolume)
+    .sort(([, a], [, b]) => b.volume - a.volume)
     .slice(0, 5)
-    .map((e) => ({ name: e.name, volume: Math.round(e.volume), sets: e.sets }));
+    .map(([id, e]) => ({ id, name: e.name, volume: Math.round(e.volume), sets: e.sets }));
 
   const detailMuscles = new Set<MuscleGroup>([
     ...(Object.keys(detailBuckets) as MuscleGroup[]),

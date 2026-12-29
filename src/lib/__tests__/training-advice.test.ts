@@ -43,7 +43,7 @@ describe("detectStall", () => {
   });
 
   it("counts the same set at a lower effort as progress", () => {
-    expect(effortScore(100, 5, 7)).toBeGreaterThan(effortScore(100, 5, 9));
+    expect(effortScore(100, 5, "good")).toBeGreaterThan(effortScore(100, 5, "hard"));
   });
 });
 

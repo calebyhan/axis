@@ -50,10 +50,7 @@ test("a workout finished without a connection is kept and syncs later, once", as
   await page.getByRole("button", { name: /^Start .*workout$/ }).click();
   await page.getByRole("textbox", { name: "Search exercises" }).or(page.getByRole("searchbox", { name: "Search exercises" })).fill("Test Bench");
   await page.getByRole("button", { name: /Test Bench Press/ }).first().click();
-  const history = page.locator('dialog[aria-labelledby="recent-stats-title"]');
-  await expect(history).toBeVisible();
-  await history.getByRole("button", { name: "Close" }).click();
-  await expect(history).toBeHidden();
+  await expect(page.getByText(/^Try /)).toBeVisible();
   await page.getByRole("button", { name: "Increase Weight" }).click();
 
   network.offline = true;

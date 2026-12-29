@@ -14,11 +14,12 @@ Session starts with today's effective workout day type, if one exists
 Optionally pick a different workout type for this session only
         ↓
 Choose exercise
+  -> Recently used exercises first, then the ones that balance the week
   -> Search/filter with Fuse.js and the session type's muscle chips
-  -> Recent Stats bottom sheet opens when history exists
         ↓
 Log sets
-  -> reps + weight + RPE
+  -> reps + weight, filled in from the suggestion
+  -> optionally tap Easy, Good or Hard
   -> set edits/deletes update in-memory state
   -> mini heatmap updates from primary muscles
   -> balance nudges compare live sets with current-week movement, muscle coverage, and remaining planned strength sessions
@@ -49,10 +50,12 @@ type SessionState = {
   dayType: DayType | null // scheduled type at session start
   dayTypeOverride?: DayType | null // picked for this session only
   restStartedAt?: number | null // set by each logged set, cleared by Skip
+  isPast?: boolean // entered afterwards, so nothing counts up
   exercises: Array<{
     exerciseId: string
     name: string
-    sets: Array<{ reps: number; weight: number; rpe: number }>
+    sets: Array<{ reps: number; weight: number; rpe?: number }> // rpe only in older drafts
+    feel?: "easy" | "good" | "hard" | null
     movementPattern: MovementPattern
     primaryMuscles: MuscleGroup[]
     secondaryMuscles: MuscleGroup[]
@@ -105,7 +108,7 @@ Finished workouts that cannot reach the server go to IndexedDB (database `axis_o
 - **No connection, timeout, expired session or server error:** stays queued and is retried.
 - **Refused as invalid (400):** stays queued with the reason shown, and waits for **Sync now** or **Delete** on the Log page.
 
-The same database caches exercises, day types and units, so a workout can be started without a connection.
+The same database caches exercises, recently used exercises, day types and units, so a workout can be started without a connection.
 
 ## Rest Timer
 
@@ -123,53 +126,26 @@ Without a pick, day type inference uses worked primary muscles:
 
 ---
 
-## Recent Stats Panel
+## Past Workouts
 
-Opened when an exercise is selected and the user has prior sets for that exercise. If no history exists, it dismisses itself.
+**Log past workout** on the Log page asks for a date, start time and duration, then opens the same workout screen with `isPast` set. No timer or rest countdown runs. "Last time" and the suggestion only look at sessions before that date, and weekly balance is hidden when the date is in an earlier week. It is not offered while another workout is unfinished.
 
-### Query Shape
+The start time identifies a workout when saving, and the inputs stop at minutes, so seconds and milliseconds come from the clock. Otherwise a second workout at the same minute would replace the first.
 
-```sql
-SELECT
-  set_number,
-  reps,
-  weight,
-  rpe,
-  created_at,
-  activities.start_time
-FROM session_sets
-JOIN activities ON activities.id = session_sets.activity_id
-WHERE exercise_id = $exercise_id
-ORDER BY created_at DESC
-LIMIT 50
-```
+Adherence needs no update afterwards: `planned_slots` only stores the plan, and completion is worked out from activities on every read.
 
-The panel computes:
+---
 
-- Last session sets.
-- All-time best e1RM.
-- Last five session e1RM trend.
-- One suggested set.
+## Last Time Strip and History
 
-### Suggestion Logic
+Picking an exercise shows a strip above the inputs: the matching set from last time, the best estimated 1RM, the suggested set with its reason, and a note when the lift has stalled ([rules](smart-features.md#stalled-lifts)). **History** opens a sheet with the trend chart and earlier sessions. It never opens by itself.
 
-```javascript
-const recentE1RMs = sessions.slice(0, 5).map(maxSessionE1RM)
-const trend = e1RMFromMostRecentSession - e1RMFromThirdMostRecentSession
+`useExerciseHistory` loads the latest 100 sessions through `activities`, so sessions are never cut in half and backdated ones are in the right place. Sets saved together share a `created_at`, so they are ordered by `set_number`.
 
-if (sessions.length < 3) {
-  suggestion = bestSetFromMostRecentSession
-} else if (trend > 2.5) {
-  suggestion = { weight: lastWeight + increment, reps: lastReps, rpe: lastRpe }
-} else if (trend >= 0) {
-  suggestion = { weight: lastWeight, reps: lastReps + 1, rpe: lastRpe }
-} else {
-  suggestion = { weight: Math.max(0, lastWeight - increment), reps: lastReps, rpe: lastRpe }
-}
-```
+The inputs start with the suggested set, then follow the last set logged in this session. History can arrive after typing has started, so it only fills fields that have not been touched.
 
-The current session flow passes a 2.5-unit display increment.
+The rules for the suggestion are in [Smart Features](smart-features.md#next-set).
 
-### Stall Note
+## Easy / Good / Hard
 
-The strip above the set inputs adds a short note when the exercise has stalled. The rules are in [Smart Features](smart-features.md#stalled-lifts).
+After the first set of an exercise, one optional question asks how it felt. The answer is saved as `feel` on each of its sets. `rpe` is still filled in for training load and stall detection: Easy 6, Good 7, Hard 9, and 7 when skipped. Drafts and queued workouts from before this keep the RPE they have, which counts toward training load but not stall detection.

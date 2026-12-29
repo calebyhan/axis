@@ -5,6 +5,8 @@ import type { DayType, Exercise, Units } from "@/types";
 interface WorkoutReference {
   exercises: Exercise[];
   allDayTypes: DayType[];
+  /** Most recent first. Absent in copies stored by older versions. */
+  recentExerciseIds?: string[];
 }
 
 async function read<T>(key: string): Promise<T | null> {

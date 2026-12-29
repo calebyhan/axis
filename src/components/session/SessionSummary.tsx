@@ -8,20 +8,19 @@ import { formatSessionDuration, getSessionElapsedSeconds } from "@/lib/session-t
 import { formatWeight, weightUnit } from "@/lib/units";
 import type { SessionState, Units } from "@/types";
 
-const EMPTY_STRENGTH_INPUTS: StrengthBalanceInput[] = [];
-
 interface Props {
   session: SessionState;
   onClose: () => void;
   units: Units;
-  weeklyStrengthInputs?: StrengthBalanceInput[];
+  /** Null when the workout belongs to an earlier week, which has no live balance to show. */
+  weeklyStrengthInputs: StrengthBalanceInput[] | null;
 }
 
 function getDuration(session: SessionState): string {
   return formatSessionDuration(getSessionElapsedSeconds(session));
 }
 
-export function SessionSummary({ session, onClose, units, weeklyStrengthInputs = EMPTY_STRENGTH_INPUTS }: Props) {
+export function SessionSummary({ session, onClose, units, weeklyStrengthInputs }: Props) {
   const loggedExercises = session.exercises.filter((ex) => ex.sets.length > 0);
   const totalSets = loggedExercises.reduce((sum, ex) => sum + ex.sets.length, 0);
   const totalVolume = loggedExercises.reduce(
@@ -29,7 +28,7 @@ export function SessionSummary({ session, onClose, units, weeklyStrengthInputs =
     0
   );
   const sessionStrengthInputs = sessionToStrengthInputs(session);
-  const weeklyBalance = computeStrengthBalance(
+  const weeklyBalance = weeklyStrengthInputs && computeStrengthBalance(
     mergeStrengthInputs([...weeklyStrengthInputs, ...sessionStrengthInputs]),
     { scopeLabel: "this week", nudgeLimit: 1 }
   );
@@ -42,7 +41,7 @@ export function SessionSummary({ session, onClose, units, weeklyStrengthInputs =
         <Stat label="Volume" value={formatWeight(totalVolume, units)} unit={weightUnit(units)} />
       </StatGroup>
 
-      <BalanceScoreCard balance={weeklyBalance} contextLabel="this week after this session" compact />
+      {weeklyBalance && <BalanceScoreCard balance={weeklyBalance} contextLabel="this week after this session" compact />}
 
       {/* Exercise list */}
       <div>

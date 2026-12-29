@@ -1,3 +1,4 @@
+import type { ExerciseFeel } from "@/lib/exercise-feel";
 import type { HRZone, HRZoneMethod } from "@/lib/hr-zones";
 import type { PaceZone } from "@/lib/pace-zones";
 
@@ -96,13 +97,16 @@ export interface Exercise {
 export interface SessionSet {
   reps: number;
   weight: number;
-  rpe: number;
+  /** Only in drafts started when each set had its own. */
+  rpe?: number;
 }
 
 export interface SessionExercise {
   exerciseId: string;
   name: string;
   sets: SessionSet[];
+  /** Absent until answered, and in older drafts. */
+  feel?: ExerciseFeel | null;
   movementPattern: MovementPattern;
   primaryMuscles: MuscleGroup[];
   secondaryMuscles: MuscleGroup[];
@@ -120,6 +124,8 @@ export interface SessionState {
   dayTypeOverride?: DayType | null;
   /** When the current rest began, in epoch milliseconds. Absent in older drafts. */
   restStartedAt?: number | null;
+  /** Entered afterwards, with a typed-in start and duration, so no timer or rest countdown runs. */
+  isPast?: boolean;
   exercises: SessionExercise[];
 }
 

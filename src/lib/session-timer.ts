@@ -29,7 +29,7 @@ export function pauseSessionTimer(session: SessionState, now: Date | number = Da
 }
 
 export function startSessionTimer(session: SessionState, now: Date = new Date()): SessionState {
-  if (session.timerStartedAt) return session;
+  if (session.timerStartedAt || session.isPast) return session;
   return {
     ...session,
     timerStartedAt: now,

@@ -1,3 +1,5 @@
+import { rpeFor, type ExerciseFeel } from "@/lib/exercise-feel";
+
 /** One workout's best effort on a lift, scored with `effortScore`. */
 export interface LiftSession {
   startTime: string;
@@ -19,17 +21,20 @@ const DAY_MS = 86_400_000;
 const MIN_STALLED_SESSIONS = 4;
 const MIN_STALLED_DAYS = 21;
 const STILL_TRAINED_DAYS = 21;
-const BREAK_DAYS = 28;
+/** This long without a lift is a break. What came before it no longer describes current strength. */
+export const BREAK_DAYS = 28;
 /** Smaller changes than this are rounding and day-to-day noise. They still add up to progress. */
 const IMPROVEMENT = 1.005;
 const SLIPPING = 0.95;
 
 /**
  * Estimated 1RM that also credits reps left in reserve (10 - RPE), so the same set done more easily
- * counts as progress. Must match `effort_score` in 054_stats_aggregates.sql.
+ * counts as progress. RPE typed in per set is ignored: most of it was habit, and next to the default
+ * for unrated sets it would look like a lift getting harder. Must match `effort_score` in
+ * 057_ignore_old_rpe_in_effort_score.sql.
  */
-export function effortScore(weight: number, reps: number, rpe: number | null | undefined): number {
-  return weight * (1 + (reps + 10 - (rpe ?? 7)) / 30);
+export function effortScore(weight: number, reps: number, feel: ExerciseFeel | null): number {
+  return weight * (1 + (reps + 10 - rpeFor(feel)) / 30);
 }
 
 /** Returns null while a lift is improving, or when there is too little to judge it by. */

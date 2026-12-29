@@ -7,9 +7,13 @@ import { readWorkoutReference, storeWorkoutReference } from "@/lib/offline/worko
 import { buildPlannedSlots, localDateStr, toISODayOfWeek } from "@/lib/planner";
 import { clampRestTarget, readRestTarget, storeRestTarget } from "@/lib/rest-timer";
 import { keepScreenAwake } from "@/lib/screen-wake-lock";
-import { formatSessionTimer, getSessionElapsedSeconds, pauseSessionTimer } from "@/lib/session-timer";
+import { formatSessionDuration, formatSessionTimer, getSessionElapsedSeconds, pauseSessionTimer } from "@/lib/session-timer";
 import { useSessionElapsedSeconds } from "@/hooks/useSessionElapsedSeconds";
+import { useExerciseHistory } from "@/hooks/useExerciseHistory";
 import { useLastSameTypeSession } from "@/hooks/useLastSameTypeSession";
+import { rpeFor } from "@/lib/exercise-feel";
+import { suggestNextSet } from "@/lib/next-set";
+import { recentExerciseIds, type WorkoutExercises } from "@/lib/recent-exercises";
 import { effectiveSessionDayType, resolveSavedDayType } from "@/lib/session-day-type";
 import {
   computeStrengthBalance,
@@ -26,6 +30,7 @@ import { useSession } from "@/context/SessionContext";
 import type { DraftSaveStatus } from "@/context/SessionContext";
 import { useWorkoutSync } from "@/context/WorkoutSyncContext";
 import { ExerciseSearch } from "./ExerciseSearch";
+import { FeelPicker } from "./FeelPicker";
 import { SetLogger } from "./SetLogger";
 import { RecentStatsPanel } from "./RecentStatsPanel";
 import { LastTimeStrip } from "./LastTimeStrip";
@@ -42,13 +47,19 @@ type Step = "exercise_search" | "logging";
 /** How long to wait for today's schedule before starting an untyped workout anyway. */
 const SCHEDULE_WAIT_MS = 4000;
 
+/** Workouts to look through for recently used exercises. About a month of regular training. */
+const RECENT_WORKOUTS = 20;
+
+/** In the active display unit. */
+const WEIGHT_INCREMENT = 2.5;
+
 interface Props {
   onClose: () => void;
   onComplete: (result: { queued: boolean }) => void;
   initialUnits?: Units;
 }
 
-interface LoadedData { exercises: Exercise[]; allDayTypes: DayType[] }
+interface LoadedData { exercises: Exercise[]; allDayTypes: DayType[]; recentExerciseIds?: string[] }
 interface NavState { step: Step; activeExerciseId: string | null }
 interface SaveState { saving: boolean; error: string | null; finalSession: SessionState | null; queued: boolean }
 interface UserSetup { units: Units; todayDayType: DayType | null | undefined }
@@ -142,9 +153,15 @@ function SessionStatus({ session, draftSaveStatus, restTargetSeconds, restContro
 
   return (
     <div className="flex items-baseline gap-2 text-[0.8125rem] text-muted">
-      <time dateTime={`PT${elapsedSeconds}S`} className="figure text-base text-white" aria-label={`Elapsed ${formatSessionTimer(elapsedSeconds)}`}>
-        {formatSessionTimer(elapsedSeconds)}
-      </time>
+      {session.isPast ? (
+        <span className="shrink-0 text-white">
+          {session.startTime.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}, {formatSessionDuration(elapsedSeconds)}
+        </span>
+      ) : (
+        <time dateTime={`PT${elapsedSeconds}S`} className="figure text-base text-white" aria-label={`Elapsed ${formatSessionTimer(elapsedSeconds)}`}>
+          {formatSessionTimer(elapsedSeconds)}
+        </time>
+      )}
       {session.restStartedAt != null && (
         <RestCountdown
           key={session.restStartedAt}
@@ -223,7 +240,11 @@ function CloseSessionPrompt({ session, exerciseName, onBackToLog, onDiscard, onR
     <div className="absolute inset-0 z-30 flex items-end bg-black/70 lg:items-center lg:justify-center">
       <div className="w-full rounded-t-3xl bg-raised p-5 pb-nav lg:max-w-sm lg:rounded-3xl lg:pb-5">
         <h3 className="section-title">Leave this workout?</h3>
-        <p className="mt-2 text-sm text-muted">You can go back to the log and keep the timer running, or discard the session.</p>
+        <p className="mt-2 text-sm text-muted">
+          {session?.isPast
+            ? "You can go back to the log and finish entering it later, or discard it."
+            : "You can go back to the log and keep the timer running, or discard the session."}
+        </p>
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           <time dateTime={`PT${elapsedSeconds}S`} className="figure text-white" aria-label={`Elapsed ${formatSessionTimer(elapsedSeconds)}`}>
             {formatSessionTimer(elapsedSeconds)}
@@ -305,7 +326,7 @@ function StrengthGuidance({ balance, projectedSessionCount }: { balance: Strengt
 }
 
 export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
-  const { session, isActive, hasDraft, autosaveFailed, draftSaveStatus, startSession, setDayTypeOverride, resumeDraft, discardDraft, addExercise, addSet, updateSet, deleteSet, skipRest, endSession, cancelSession } = useSession();
+  const { session, isActive, hasDraft, autosaveFailed, draftSaveStatus, startSession, setDayTypeOverride, resumeDraft, discardDraft, addExercise, addSet, updateSet, deleteSet, setExerciseFeel, skipRest, endSession, cancelSession } = useSession();
 
   const { finishWorkout } = useWorkoutSync();
 
@@ -313,14 +334,13 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
   const [uiState, setUiState] = useState<NavState & { showRecentStats: boolean; showLastSession: boolean }>({ step: "exercise_search", activeExerciseId: null, showRecentStats: false, showLastSession: false });
   const [saveState, setSaveState] = useState<SaveState>({ saving: false, error: null, finalSession: null, queued: false });
   const [userSetup, setUserSetup] = useState<UserSetup>({ units: initialUnits ?? "imperial", todayDayType: undefined });
-  const [suggestedSets, setSuggestedSets] = useState<Record<string, SessionSet | undefined>>({});
   const [weeklyStrengthInputs, setWeeklyStrengthInputs] = useState<StrengthBalanceInput[]>([]);
   const [projectedPlan, setProjectedPlan] = useState<ProjectedPlanState>({ inputs: [], sessionCount: 0 });
   const [closePromptOpen, setClosePromptOpen] = useState(false);
   const [restTargetSeconds, setRestTargetSeconds] = useState(readRestTarget);
   const [restControlsOpen, setRestControlsOpen] = useState(false);
 
-  const { exercises, allDayTypes } = loadedData;
+  const { exercises, allDayTypes, recentExerciseIds: recentIds } = loadedData;
   const { step, activeExerciseId, showRecentStats, showLastSession } = uiState;
   const { saving, error: saveError, finalSession, queued } = saveState;
   const { units, todayDayType } = userSetup;
@@ -338,7 +358,6 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
         sets: [],
       }
     : null);
-  const activeSuggestedSet = activeExerciseId ? suggestedSets[activeExerciseId] ?? null : null;
   const hasLoggedSets = (session?.exercises.some((ex) => ex.sets.length > 0) ?? false);
   const sessionStrengthInputs = useMemo(() => session ? sessionToStrengthInputs(session) : [], [session]);
   const actualWeeklyBalance = useMemo(
@@ -367,7 +386,9 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
   }, [weeklyBalance.nudges]);
   // A resumed draft carries its own day type, which may predate today's schedule.
   const recallDayType = session ? effectiveSessionDayType(session) : todayDayType;
-  const searchDefaultMuscles = hasLoggedSets && guidanceMuscles.length > 0
+  // A workout entered for an earlier week says nothing about this week's balance.
+  const countsThisWeek = !session || session.startTime >= startOfCurrentWeek();
+  const searchDefaultMuscles = countsThisWeek && hasLoggedSets && guidanceMuscles.length > 0
     ? guidanceMuscles
     : recallDayType?.muscle_focus ?? undefined;
   // Remount on type change so muscle chips toggled for the old type don't keep filtering.
@@ -383,10 +404,23 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
   }, [session]);
 
   const { summary: lastSession } = useLastSameTypeSession(recallDayType);
+  const { sessions: savedHistory, loading: historyLoading } = useExerciseHistory(activeExerciseId);
+  const sessionStart = session?.startTime.getTime() ?? null;
+  // A workout entered afterwards continues from what came before it, not from what followed.
+  const history = useMemo(
+    () => (sessionStart === null ? savedHistory : savedHistory.filter((past) => Date.parse(past.startTime) < sessionStart)),
+    [savedHistory, sessionStart]
+  );
+  const suggestion = useMemo(
+    () => (sessionStart === null ? null : suggestNextSet(history, units, new Date(sessionStart))),
+    [history, sessionStart, units]
+  );
   const loggedExerciseIds = useMemo(
     () => new Set((session?.exercises ?? []).filter((ex) => ex.sets.length > 0).map((ex) => ex.exerciseId)),
     [session]
   );
+  // Logged exercises have their own list, so they make room for the ones still to do.
+  const unloggedRecentIds = useMemo(() => recentIds?.filter((id) => !loggedExerciseIds.has(id)), [loggedExerciseIds, recentIds]);
   const matchedDayTypeName = lastSession?.dayTypeId
     ? allDayTypes.find((dayType) => dayType.id === lastSession.dayTypeId)?.name ?? null
     : null;
@@ -404,7 +438,8 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
     nextWeekStart.setDate(nextWeekStart.getDate() + 7);
 
     // Show the last known exercises right away, so a workout can start without a connection.
-    void readWorkoutReference().then((stored) => {
+    const storedReference = readWorkoutReference();
+    void storedReference.then((stored) => {
       if (stored) setLoadedData((prev) => (prev.exercises.length > 0 ? prev : stored));
     });
 
@@ -430,7 +465,13 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
         .eq("activities.type", "workout")
         .gte("activities.start_time", weekStart.toISOString())
         .lt("activities.start_time", nextWeekStart.toISOString()),
-    ]).then(([exercisesRes, dayTypesRes, profileRes, scheduleRes, overridesRes, weeklySetsRes]) => {
+      supabase
+        .from("activities")
+        .select("session_sets!inner(exercise_id)")
+        .eq("type", "workout")
+        .order("start_time", { ascending: false })
+        .limit(RECENT_WORKOUTS),
+    ]).then(async ([exercisesRes, dayTypesRes, profileRes, scheduleRes, overridesRes, weeklySetsRes, recentRes]) => {
       const dayTypes = (dayTypesRes.data ?? []) as DayType[];
       const dayTypeMap = new Map(dayTypes.map((dayType) => [dayType.id, dayType]));
       const plannedSlots = buildPlannedSlots(
@@ -450,7 +491,13 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
         slot.effective.category === "strength"
       );
       if (exercisesRes.data && dayTypesRes.data) {
-        const loaded = { exercises: exercisesRes.data as Exercise[], allDayTypes: dayTypes };
+        const loaded: LoadedData = {
+          exercises: exercisesRes.data as Exercise[],
+          allDayTypes: dayTypes,
+          recentExerciseIds: recentRes.data
+            ? recentExerciseIds(recentRes.data as WorkoutExercises[])
+            : (await storedReference)?.recentExerciseIds,
+        };
         setLoadedData(loaded);
         void storeWorkoutReference(loaded);
       }
@@ -495,18 +542,12 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
   }
 
   function handleExerciseSelect(ex: Exercise) {
-    setUiState((prev) => ({ ...prev, step: "logging", activeExerciseId: ex.id, showRecentStats: true, showLastSession: false }));
+    setUiState((prev) => ({ ...prev, step: "logging", activeExerciseId: ex.id, showRecentStats: false, showLastSession: false }));
   }
 
   function handleSelectExerciseById(exerciseId: string) {
     const exercise = exercises.find((ex) => ex.id === exerciseId);
     if (exercise) handleExerciseSelect(exercise);
-  }
-
-  function handleAcceptSuggestion(set: SessionSet) {
-    if (!activeExerciseId) return;
-    setSuggestedSets((prev) => ({ ...prev, [activeExerciseId]: set }));
-    setUiState((prev) => ({ ...prev, showRecentStats: false }));
   }
 
   function handleAddSet(exerciseId: string, set: SessionSet) {
@@ -524,12 +565,6 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
       });
     }
     addSet(exerciseId, set);
-    setSuggestedSets((prev) => {
-      if (!prev[exerciseId]) return prev;
-      const next = { ...prev };
-      delete next[exerciseId];
-      return next;
-    });
   }
 
   async function handleEndSession() {
@@ -548,7 +583,8 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
         set_number: setIdx + 1,
         reps: s.reps,
         weight: s.weight,
-        rpe: s.rpe,
+        rpe: rpeFor(ex.feel, s.rpe),
+        feel: ex.feel ?? null,
       }))
     );
 
@@ -605,7 +641,7 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
               Axis couldn&apos;t be reached. This workout will sync by itself the next time the app is open with a connection.
             </p>
           )}
-          <SessionSummary session={finalSession} onClose={() => onComplete({ queued })} units={units} weeklyStrengthInputs={weeklyStrengthInputs} />
+          <SessionSummary session={finalSession} onClose={() => onComplete({ queued })} units={units} weeklyStrengthInputs={finalSession.startTime >= startOfCurrentWeek() ? weeklyStrengthInputs : null} />
         </SheetBody>
       </Sheet>
     );
@@ -656,29 +692,32 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
           <div className="flex flex-col gap-4">
             {activeExerciseRecord && (
               <LastTimeStrip
-                exercise={activeExerciseRecord}
+                sessions={history}
+                loading={historyLoading}
                 currentSetIndex={activeExercise.sets.length}
+                suggestion={suggestion}
                 units={units}
                 onViewHistory={() => setUiState((prev) => ({ ...prev, showRecentStats: true }))}
               />
             )}
             <SetLogger
-              key={[
-                activeExercise.exerciseId,
-                units,
-                activeSuggestedSet?.weight ?? "manual",
-                activeSuggestedSet?.reps ?? "manual",
-                activeSuggestedSet?.rpe ?? "manual",
-              ].join(":")}
+              key={`${activeExercise.exerciseId}:${units}`}
               exerciseName={activeExercise.name}
               sets={activeExercise.sets}
-              suggestedSet={activeSuggestedSet}
-              weightIncrement={2.5}
+              suggestedSet={suggestion}
+              weightIncrement={WEIGHT_INCREMENT}
               units={units}
               onAddSet={(s) => handleAddSet(activeExercise.exerciseId, s)}
               onUpdateSet={(setIndex, set) => updateSet(activeExercise.exerciseId, setIndex, set)}
               onDeleteSet={(setIndex) => deleteSet(activeExercise.exerciseId, setIndex)}
             />
+            {activeExercise.sets.length > 0 && (
+              <FeelPicker
+                exerciseName={activeExercise.name}
+                value={activeExercise.feel ?? null}
+                onChange={(feel) => setExerciseFeel(activeExercise.exerciseId, feel)}
+              />
+            )}
           </div>
         )}
 
@@ -693,7 +732,7 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
           </div>
         )}
 
-        {hasLoggedSets && (
+        {hasLoggedSets && countsThisWeek && (
           <BalanceScoreCard
             balance={actualWeeklyBalance}
             contextLabel="live this week"
@@ -703,7 +742,7 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
           />
         )}
 
-        {hasLoggedSets && <StrengthGuidance balance={weeklyBalance} projectedSessionCount={projectedPlan.sessionCount} />}
+        {hasLoggedSets && countsThisWeek && <StrengthGuidance balance={weeklyBalance} projectedSessionCount={projectedPlan.sessionCount} />}
 
         {showLastSessionInline && lastSession && (
           <LastSessionCard
@@ -719,7 +758,7 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
         {step === "exercise_search" && (
           <div>
             <h3 className="section-title mb-3 px-1">Choose an exercise</h3>
-            <ExerciseSearch key={exerciseSearchKey} exercises={exercises} onSelect={handleExerciseSelect} defaultMuscles={searchDefaultMuscles} scoredOrder={exerciseGuidanceOrder} />
+            <ExerciseSearch key={exerciseSearchKey} exercises={exercises} onSelect={handleExerciseSelect} defaultMuscles={searchDefaultMuscles} scoredOrder={countsThisWeek ? exerciseGuidanceOrder : undefined} recentIds={unloggedRecentIds} />
           </div>
         )}
 
@@ -733,12 +772,11 @@ export function SessionFlow({ onClose, onComplete, initialUnits }: Props) {
         <LoggedExercisesList session={session} onSelect={(exerciseId) => setUiState((prev) => ({ ...prev, step: "logging", activeExerciseId: exerciseId }))} />
       </SheetBody>
 
-      {showRecentStats && activeExerciseRecord && (
+      {showRecentStats && activeExerciseRecord && history.length > 0 && (
         <RecentStatsPanel
-          exercise={activeExerciseRecord}
-          weightIncrement={2.5}
+          exerciseName={activeExerciseRecord.name}
+          sessions={history}
           units={units}
-          onAcceptSuggestion={handleAcceptSuggestion}
           onDismiss={() => setUiState((prev) => ({ ...prev, showRecentStats: false }))}
         />
       )}

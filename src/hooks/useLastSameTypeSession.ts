@@ -15,7 +15,7 @@ const CANDIDATE_ACTIVITY_LIMIT = 30;
 const FALLBACK_ACTIVITY_LIMIT = 12;
 
 const SET_SELECT = `
-  set_number, reps, weight, rpe, created_at, exercise_id,
+  set_number, reps, weight, rpe, feel, created_at, exercise_id,
   activities!inner(id, start_time, day_type_id),
   exercises!inner(name, primary_muscles)
 `;

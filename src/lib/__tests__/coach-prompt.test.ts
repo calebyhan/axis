@@ -175,10 +175,16 @@ describe("coach system prompt", () => {
   it("expands sets for recent strength sessions and collapses older ones", () => {
     const prompt = buildCoachSystemPrompt(buildContext(buildHistory()));
 
-    expect(prompt).toContain("Bench Press: 8x80@8, 6x85@9");
+    expect(prompt).toContain("Bench Press: 8x80 @ RPE 8, 6x85 @ RPE 9");
     expect(prompt).toContain("2026-06-01 (57d ago): Pull");
     expect(prompt).not.toContain("Barbell Row: ");
     expect(prompt).toContain("— Barbell Row");
+  });
+
+  it("says how a rated exercise felt, instead of the RPE derived from it", () => {
+    const history = buildHistory();
+    history.workouts[0].exercises[0].feel = "hard";
+    expect(buildCoachSystemPrompt(buildContext(history))).toContain("Bench Press: 8x80, 6x85 (felt hard)");
   });
 
   it("carries lifetime bests (with within-window trend), body weight and the planned schedule", () => {
@@ -195,7 +201,7 @@ describe("coach system prompt", () => {
     const prompt = buildCoachSystemPrompt(buildContext(buildHistory({ units: "imperial" })));
 
     expect(prompt).toContain("6.23 mi");
-    expect(prompt).toContain("Bench Press: 8x176.4@8");
+    expect(prompt).toContain("Bench Press: 8x176.4 @ RPE 8");
     expect(prompt).toContain("(lbs, mi)");
   });
 

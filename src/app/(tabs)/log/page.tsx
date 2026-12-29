@@ -19,7 +19,7 @@ import { useWorkoutSync } from "@/context/WorkoutSyncContext";
 import { useSessionElapsedSeconds } from "@/hooks/useSessionElapsedSeconds";
 import type { Activity, DailyCheckin, DayType, ScheduleOverride, SessionState, Units, WeeklyScheduleRow } from "@/types";
 
-type Panel = null | "session" | "run" | "weight";
+type Panel = null | "session" | "past-workout" | "run" | "weight";
 type Relation<T> = T | T[] | null | undefined;
 type RecentActivity = Pick<Activity, "id" | "type" | "day_type_id" | "start_time" | "duration" | "distance" | "name" | "source">;
 type RecentWeight = Pick<DailyCheckin, "date" | "body_weight">;
@@ -120,6 +120,7 @@ function sessionCounts(session: SessionState): { exercises: number; sets: number
 }
 
 const ROW_ICONS = {
+  pastWorkout: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 8v4l3 2",
   run: "M22 12h-4l-3 9L9 3l-3 9H2",
   weight: "M5 20h14a1 1 0 0 0 1-1.1L18.6 8H5.4L4 18.9A1 1 0 0 0 5 20ZM12 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z",
   lookup: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4",
@@ -412,6 +413,10 @@ const LogWeightForm = dynamic(
   () => import("@/components/log/LogWeightForm").then((module) => module.LogWeightForm),
   { ssr: false, loading: PanelLoading }
 );
+const PastWorkoutForm = dynamic(
+  () => import("@/components/log/PastWorkoutForm").then((module) => module.PastWorkoutForm),
+  { ssr: false, loading: PanelLoading }
+);
 const importSessionFlow = () => import("@/components/session/SessionFlow").then((module) => module.SessionFlow);
 const SessionFlow = dynamic(
   importSessionFlow,
@@ -420,7 +425,7 @@ const SessionFlow = dynamic(
 
 export default function LogPage() {
   const { refresh } = useRouter();
-  const { session, isActive, hasDraft, draft, resumeDraft } = useSession();
+  const { session, isActive, hasDraft, draft, resumeDraft, startPastSession } = useSession();
   const { lastSyncedAt } = useWorkoutSync();
   const [panel, setPanel] = useState<Panel>(null);
   const [weightInitialDate, setWeightInitialDate] = useState(() => localDateStr(new Date()));
@@ -646,6 +651,12 @@ export default function LogPage() {
           />
 
           <div className="card divide-y divide-line overflow-hidden">
+            {/* One workout at a time: starting this would replace the unfinished one. */}
+            {!resumableSession && (
+              <button type="button" onClick={() => setPanel("past-workout")} className={ACTION_ROW_CLASS}>
+                <ActionRowContent icon="pastWorkout" title="Log past workout" description="Enter one you forgot, without the timer" />
+              </button>
+            )}
             <button type="button" onClick={() => setPanel("run")} className={ACTION_ROW_CLASS}>
               <ActionRowContent icon="run" title="Log run" description="Import from Strava or enter it by hand" />
             </button>
@@ -678,6 +689,19 @@ export default function LogPage() {
       {/* Modals */}
       {panel === "session" && (
         <SessionFlow onClose={() => setPanel(null)} onComplete={onWorkoutComplete} initialUnits={overview.units} />
+      )}
+
+      {panel === "past-workout" && (
+        <Sheet titleId="past-workout-title" title="Log past workout" closeLabel="Close log past workout" onClose={() => setPanel(null)}>
+          <SheetBody>
+            <PastWorkoutForm
+              onStart={(startTime, durationSeconds) => {
+                startPastSession(startTime, durationSeconds);
+                setPanel("session");
+              }}
+            />
+          </SheetBody>
+        </Sheet>
       )}
 
       {panel === "run" && (

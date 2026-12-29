@@ -1,3 +1,4 @@
+import type { ExerciseFeel } from "@/lib/exercise-feel";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
@@ -86,6 +87,7 @@ export interface CoachCardioEntry {
 export interface CoachWorkoutExercise {
   name: string;
   primaryMuscles: string[];
+  feel?: ExerciseFeel | null;
   sets: { reps: number; weight: number; rpe: number | null }[];
 }
 
@@ -233,6 +235,7 @@ interface SetRow {
   reps: number;
   weight: number;
   rpe: number | null;
+  feel: ExerciseFeel | null;
   exercises?: Relation<{
     name: string;
     primary_muscles: string[] | null;
@@ -344,7 +347,7 @@ export async function getCoachTrainingHistory(
     ? await fetchAllRows(() =>
         supabase
           .from("session_sets")
-          .select("activity_id, exercise_id, set_number, reps, weight, rpe, exercises(name, primary_muscles, secondary_muscles, muscle_tags, movement_pattern)")
+          .select("activity_id, exercise_id, set_number, reps, weight, rpe, feel, exercises(name, primary_muscles, secondary_muscles, muscle_tags, movement_pattern)")
           .in("activity_id", workoutActivities.map((a) => a.id))
           .order("set_number")
           .order("id")
@@ -401,6 +404,7 @@ export async function getCoachTrainingHistory(
       const entry = byExercise.get(key) ?? {
         name: exercise?.name ?? "Unknown exercise",
         primaryMuscles: exercise?.primary_muscles ?? [],
+        feel: row.feel,
         sets: [],
       };
       entry.sets.push({ reps: row.reps, weight: row.weight, rpe: row.rpe });

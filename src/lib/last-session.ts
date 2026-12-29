@@ -1,4 +1,5 @@
 import { computeE1RM } from "@/lib/e1rm";
+import type { ExerciseFeel } from "@/lib/exercise-feel";
 import type { MuscleGroup } from "@/types";
 
 type Relation<T> = T | T[] | null | undefined;
@@ -8,6 +9,7 @@ export interface LastSessionSetRow {
   reps: number;
   weight: number;
   rpe: number | null;
+  feel?: ExerciseFeel | null;
   created_at: string;
   exercise_id: string;
   activities?: Relation<{
@@ -26,6 +28,7 @@ export interface LastSessionSet {
   reps: number;
   weight: number;
   rpe: number | null;
+  feel: ExerciseFeel | null;
   e1rm: number;
 }
 
@@ -126,6 +129,7 @@ function toSet(row: LastSessionSetRow): LastSessionSet {
     reps: row.reps,
     weight: row.weight,
     rpe: row.rpe,
+    feel: row.feel ?? null,
     e1rm: computeE1RM(row.weight, row.reps),
   };
 }
